@@ -6,10 +6,9 @@ import { chaves } from '@/lib/cache/chaves'
 import { invalidarFiado } from '@/lib/cache/invalidar'
 import { useParams, useRouter } from 'next/navigation'
 import { extratoDoCliente, receberPagamento, listarDevedores } from '@/actions/fiado'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 export default function PaginaClienteFiado() {
   const { id } = useParams<{ id: string }>()
@@ -50,9 +49,7 @@ export default function PaginaClienteFiado() {
     return (
       <div className="tela-app">
         <div className="corpo" style={{ justifyContent: 'center' }}>
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         </div>
       </div>
     )
@@ -63,7 +60,7 @@ export default function PaginaClienteFiado() {
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => router.push('/mais/fiado')}>
-            ‹
+            <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Sem dívida</span>
         </div>
@@ -81,7 +78,7 @@ export default function PaginaClienteFiado() {
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => setRecebendo(false)}>
-            ‹
+            <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Receber pagamento</span>
         </div>
@@ -93,15 +90,24 @@ export default function PaginaClienteFiado() {
           </div>
           <div className="campo">
             <label>Quanto está pagando</label>
-            <input
-              className="entrada"
-              type="number"
-              min={0}
-              step="0.01"
-              value={valor}
-              onChange={(e) => setValor(e.target.value)}
-              placeholder="0,00"
-            />
+            <div className="dupla">
+              <input
+                className="entrada"
+                type="number"
+                min={0}
+                step="0.01"
+                value={valor}
+                onChange={(e) => setValor(e.target.value)}
+                placeholder="0,00"
+              />
+              <button
+                type="button"
+                className="botao vazado menor"
+                onClick={() => setValor(String(cliente.saldo))}
+              >
+                Tudo
+              </button>
+            </div>
           </div>
           <div className="passo">Em quê</div>
           <div className="opcoes tres">
@@ -133,7 +139,7 @@ export default function PaginaClienteFiado() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais/fiado')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">{cliente.nome}</span>
       </div>

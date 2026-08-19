@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { IconeCheck } from '@/components/Icones'
+import { IconeCheck, IconeSetaEsquerda } from '@/components/Icones'
 
 export default function PaginaInstalar() {
   const router = useRouter()
@@ -10,7 +10,7 @@ export default function PaginaInstalar() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Instalar no iPhone</span>
       </div>

@@ -5,10 +5,9 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { useRouter } from 'next/navigation'
 import { maisVendidos } from '@/actions/relatorios'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 export default function PaginaMaisVendidos() {
   const router = useRouter()
@@ -18,15 +17,13 @@ export default function PaginaMaisVendidos() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Mais vendidos</span>
       </div>
       <div className="corpo">
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : itens.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Sem vendas ainda</div>
@@ -36,12 +33,8 @@ export default function PaginaMaisVendidos() {
             {itens.map((item, i) => (
               <div className="linha" key={i}>
                 <div className="info">
-                  <div className="nome">
-                    {item.tipo} {item.marca} {item.tamanho ?? ''}
-                  </div>
-                  <div className="sub">
-                    R$ {formatarReal(item.preco)} · {formatarReal(item.receita)} em receita
-                  </div>
+                  <div className="nome">{item.marca}</div>
+                  <div className="sub">R$ {formatarReal(item.receita)} em receita</div>
                 </div>
                 <span className="chip ouro">
                   {item.vendidas} vendida{item.vendidas === 1 ? '' : 's'}

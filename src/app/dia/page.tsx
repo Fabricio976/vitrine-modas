@@ -1,20 +1,18 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
-import { Doca } from '@/components/Doca'
+import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
+import { Carregando } from '@/components/Carregando'
 import { IconeSetaEsquerda, IconeSetaDireita } from '@/components/Icones'
 import { dataNaLoja, inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior, mesSeguinte } from '@/lib/mes'
 import { ROTULO_FORMA } from '@/lib/pagamentos'
 import { listarVendasDoMes, listarVendasDoDia, estornarVenda, type VendaDoMes } from '@/actions/vendas'
 import { resumoDoMes } from '@/actions/relatorios'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
 
 function rotuloDia(dia: string, hoje: string): string {
   const data = new Date(`${dia}T12:00:00Z`)
@@ -59,6 +57,16 @@ export default function PaginaDia() {
   const [estornando, setEstornando] = useState(false)
   const [erroEstorno, setErroEstorno] = useState<string | null>(null)
   const [modalMesAberto, setModalMesAberto] = useState(false)
+
+  useEffect(() => {
+    function aoReiniciar() {
+      setVendaAberta(null)
+      setErroEstorno(null)
+      setModalMesAberto(false)
+    }
+    window.addEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
+    return () => window.removeEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
+  }, [])
 
   const mesesParaEscolher = useMemo(() => {
     const lista: string[] = []
@@ -107,7 +115,7 @@ export default function PaginaDia() {
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => { setVendaAberta(null); setErroEstorno(null) }}>
-            ‹
+            <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Venda das {vendaAberta.hora}</span>
         </div>
@@ -221,9 +229,7 @@ export default function PaginaDia() {
         </div>
 
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : grupos.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Nenhuma venda neste mês</div>

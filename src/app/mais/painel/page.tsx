@@ -4,14 +4,12 @@ import { useState, type CSSProperties } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { Doca } from '@/components/Doca'
+import { Carregando } from '@/components/Carregando'
 import { inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior } from '@/lib/mes'
 import { resumoDoMes, vendasPorDia, receitaPorMarca, type ResumoMes } from '@/actions/relatorios'
 import { listarVendasDoMes } from '@/actions/vendas'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
 
 function formatarInteiro(v: number): string {
   return Math.round(v).toLocaleString('pt-BR')
@@ -66,9 +64,7 @@ export default function PaginaPainel() {
     return (
       <div className="tela-app">
         <div className="corpo" style={{ justifyContent: 'center' }}>
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         </div>
         <Doca />
       </div>

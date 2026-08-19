@@ -7,10 +7,9 @@ import { useRouter } from 'next/navigation'
 import { inicioDoMesNaLoja } from '@/lib/data'
 import { rotuloMes } from '@/lib/mes'
 import { resumoDoMes, receitaPorMarca } from '@/actions/relatorios'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 export default function PaginaFechamento() {
   const router = useRouter()
@@ -27,15 +26,13 @@ export default function PaginaFechamento() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">{rotuloMes(mesIso, true)}</span>
       </div>
       <div className="corpo">
         {carregando || !resumo ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : (
           <>
             <div className="heroi">

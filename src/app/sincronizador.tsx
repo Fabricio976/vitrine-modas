@@ -19,8 +19,35 @@ export function SincronizadorOffline() {
     // Registra o service worker aqui, nao como <script> bruto no layout:
     // React 19 sinaliza tag <script> renderizada via JSX como ambigua sobre
     // quando executa, e este componente ja e o lugar de todo bootstrap offline.
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
+    //
+    // So em producao: em `next dev` os chunks de /_next/static/ podem manter
+    // a mesma URL entre recompilacoes, e o sw.js cacheia esse caminho "para
+    // sempre" (comentario em public/sw.js) por ser assim que builds de
+    // producao funcionam de verdade (hash no nome = conteudo imutavel). Sem
+    // essa guarda, o dev registra o SW, ele passa a servir bundle velho do
+    // cache, e uma edicao de codigo parece nao ter efeito nenhum no navegador
+    // — causa raiz de varias sessoes de "por que minha mudanca nao aparece".
+    if (process.env.NODE_ENV === 'production') {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {})
+      }
+    } else {
+      // Auto-limpeza de um SW que tenha sobrado de antes desta guarda existir
+      // (dev registrava sem checar ambiente). Sem isso, um celular ou
+      // navegador que já tinha o SW instalado ficaria preso nele para sempre:
+      // a guarda acima impede um registro NOVO, mas não desfaz um antigo — e
+      // sem devtools à mão (ex. celular) não dá pra pedir "abre o Application
+      // > Service Workers e desregistra". Só recarrega se achou algo pra
+      // limpar, pra não entrar em loop de reload a cada mount.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          if (regs.length === 0) return
+          Promise.all(regs.map((r) => r.unregister()))
+            .then(() => (typeof caches !== 'undefined' ? caches.keys() : []))
+            .then((nomes) => Promise.all(nomes.map((n) => caches.delete(n))))
+            .finally(() => window.location.reload())
+        })
+      }
     }
 
     async function rodar() {
@@ -28,7 +55,8 @@ export function SincronizadorOffline() {
       const restantes = await sincronizarFila()
       if (!vivo) return
       setPendentes(restantes)
-      if (restantes === 0) await atualizarRetrato()
+      // atualizarRetrato ja se protege sozinha: nao faz nada com fila pendente.
+      await atualizarRetrato()
     }
 
     async function contar() {

@@ -1,24 +1,22 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import Link from 'next/link'
-import { Doca } from '@/components/Doca'
-import { IconeLupa } from '@/components/Icones'
+import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
+import { Carregando } from '@/components/Carregando'
+import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita } from '@/components/Icones'
 import { normalizar } from '@/lib/texto'
 import { calcularPrecoVenda, type Arredondamento } from '@/lib/preco'
-import { TAMANHOS_LETRA, tipoUsaTamanhoLivre } from '@/lib/tamanhos'
+import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho, compararTamanhos } from '@/lib/tamanhos'
 import {
   listarEstoque, ajustarSaldo, entradaManual, lerConfiguracoes, type LinhaEstoque,
 } from '@/actions/estoque'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
 
 function chipClasse(saldo: number): string {
   if (saldo === 0) return 'perigo'
@@ -36,6 +34,24 @@ export default function PaginaEstoque() {
   const carregando = carregandoItens
   const [passo, setPasso] = useState<Passo>({ nome: 'lista' })
   const [busca, setBusca] = useState('')
+  const [marcasRecolhidas, setMarcasRecolhidas] = useState<Set<string>>(new Set())
+
+  function alternarMarca(marca: string) {
+    setMarcasRecolhidas((atual) => {
+      const novo = new Set(atual)
+      if (novo.has(marca)) novo.delete(marca)
+      else novo.add(marca)
+      return novo
+    })
+  }
+
+  useEffect(() => {
+    function aoReiniciar() {
+      setPasso({ nome: 'lista' })
+    }
+    window.addEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
+    return () => window.removeEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
+  }, [])
 
   const totalPecas = useMemo(() => itens.reduce((acc, i) => acc + i.saldo, 0), [itens])
   const pendentes = useMemo(() => itens.filter((i) => i.pendenteTamanho && i.saldo > 0), [itens])
@@ -46,13 +62,24 @@ export default function PaginaEstoque() {
     return itens.filter((i) => normalizar(`${i.marca} ${i.tipo} ${i.tamanho ?? ''}`).includes(termo))
   }, [itens, busca])
 
+  const gruposPorMarca = useMemo(() => {
+    const porMarca = new Map<string, LinhaEstoque[]>()
+    for (const item of filtrados) {
+      const lista = porMarca.get(item.marca) ?? []
+      lista.push(item)
+      porMarca.set(item.marca, lista)
+    }
+    for (const lista of porMarca.values()) {
+      lista.sort((a, b) => compararTamanhos(a.tamanho, b.tamanho))
+    }
+    return [...porMarca.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [filtrados])
+
   if (carregando) {
     return (
       <div className="tela-app">
         <div className="corpo" style={{ justifyContent: 'center' }}>
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         </div>
       </div>
     )
@@ -97,6 +124,25 @@ export default function PaginaEstoque() {
         </span>
       </div>
       <div className="corpo comdoca">
+        {pendentes.length > 0 && (
+          <Link href="/estoque/pendentes" className="aviso atencao" style={{ textDecoration: 'none' }}>
+            <span className="icone">!</span>
+            <span>
+              <strong>
+                {pendentes.length} {pendentes.length === 1 ? 'item' : 'itens'} sem tamanho definido
+              </strong>
+              Vieram em grade sortida. Toque para distribuir.
+            </span>
+          </Link>
+        )}
+        <div className="dupla">
+          <Link href="/estoque/nota" className="botao vazado">
+            Nota fiscal
+          </Link>
+          <button className="botao" onClick={() => setPasso({ nome: 'lancar' })}>
+            + Registrar peça
+          </button>
+        </div>
         <div className="campo" style={{ position: 'relative' }}>
           <input
             className="entrada"
@@ -113,46 +159,44 @@ export default function PaginaEstoque() {
           </span>
         </div>
 
-        {pendentes.length > 0 && (
-          <Link href="/estoque/pendentes" className="aviso atencao" style={{ textDecoration: 'none' }}>
-            <span className="icone">!</span>
-            <span>
-              <strong>
-                {pendentes.length} {pendentes.length === 1 ? 'item' : 'itens'} sem tamanho definido
-              </strong>
-              Vieram em grade sortida. Toque para distribuir.
-            </span>
-          </Link>
-        )}
-
         {filtrados.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Nada encontrado</div>
           </div>
         ) : (
           <div className="cartao lista">
-            {filtrados.map((item) => (
-              <button key={item.id} className="linha-clicavel" onClick={() => setPasso({ nome: 'ajustar', item })}>
-                <div className="info">
-                  <div className="nome">
-                    {item.tipo} {item.marca} {item.pendenteTamanho ? <span style={{ color: 'var(--aten)' }}>sem tamanho</span> : item.tamanho}
-                  </div>
-                  <div className="sub">R$ {formatarReal(item.preco)}</div>
+            {gruposPorMarca.map(([marca, doMarca]) => {
+              const totalMarca = doMarca.reduce((acc, i) => acc + i.saldo, 0)
+              const recolhida = marcasRecolhidas.has(marca)
+              return (
+                <div key={marca}>
+                  <button type="button" className="diadia" onClick={() => alternarMarca(marca)}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <IconeSetaDireita
+                        width={10}
+                        height={10}
+                        style={{ transform: recolhida ? 'none' : 'rotate(90deg)', transition: 'transform .15s', flexShrink: 0 }}
+                      />
+                      {marca}
+                    </span>
+                    <span className="soma">{totalMarca} peça{totalMarca === 1 ? '' : 's'}</span>
+                  </button>
+                  {!recolhida && doMarca.map((item) => (
+                    <button key={item.id} className="linha-clicavel" onClick={() => setPasso({ nome: 'ajustar', item })}>
+                      <div className="info">
+                        <div className="nome">
+                          {item.tipo} {item.pendenteTamanho ? <span style={{ color: 'var(--aten)' }}>sem tamanho</span> : item.tamanho}
+                        </div>
+                        <div className="sub">R$ {formatarReal(item.preco)}</div>
+                      </div>
+                      <span className={`chip ${chipClasse(item.saldo)}`}>{item.saldo}</span>
+                    </button>
+                  ))}
                 </div>
-                <span className={`chip ${chipClasse(item.saldo)}`}>{item.saldo}</span>
-              </button>
-            ))}
+              )
+            })}
           </div>
         )}
-
-        <div className="dupla">
-          <Link href="/estoque/nota" className="botao vazado">
-            Nota fiscal
-          </Link>
-          <button className="botao" onClick={() => setPasso({ nome: 'lancar' })}>
-            + Registrar peça
-          </button>
-        </div>
       </div>
       <Doca />
     </div>
@@ -200,7 +244,7 @@ function TelaAjustarSaldo({
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={onVoltar}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Corrigir saldo</span>
       </div>
@@ -359,7 +403,7 @@ function TelaLancarMercadoria({
     const respEntrada = await entradaManual({
       marcaId,
       tipoId: respTipo.tipo.id,
-      tamanho: tamanho.trim() || null,
+      tamanho: tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null,
       preco: precoNum,
       quantidade: quantidadeNum,
       custo: custoNum || undefined,
@@ -388,7 +432,7 @@ function TelaLancarMercadoria({
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={onVoltar}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Registrar mercadoria</span>
       </div>
@@ -403,7 +447,7 @@ function TelaLancarMercadoria({
               setMarcaTexto(e.target.value)
               setSugestaoMarca(null)
             }}
-            placeholder="Maresia"
+            placeholder="Marca"
           />
           <datalist id="lista-marcas">
             {marcas.map((m) => (
@@ -449,8 +493,10 @@ function TelaLancarMercadoria({
         <div className="dupla">
           <div className="campo">
             <label>Tamanho</label>
-            {!tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
-              <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="G" />
+            {tipoNaoTemTamanho(tipoTexto) ? (
+              <input className="entrada" value="Único" disabled />
+            ) : !tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
+              <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="Tamanho" />
             ) : (
               <select className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)}>
                 <option value="">Escolha…</option>
@@ -475,11 +521,27 @@ function TelaLancarMercadoria({
         <div className="dupla">
           <div className="campo">
             <label>Custo (opcional)</label>
-            <input className="entrada" value={custo} onChange={(e) => setCusto(e.target.value)} placeholder="0,00" />
+            <input
+              className="entrada"
+              type="number"
+              min={0}
+              step="0.01"
+              value={custo}
+              onChange={(e) => setCusto(e.target.value)}
+              placeholder="0,00"
+            />
           </div>
           <div className="campo">
             <label>Preço de venda</label>
-            <input className="entrada" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
+            <input
+              className="entrada"
+              type="number"
+              min={0}
+              step="0.01"
+              value={preco}
+              onChange={(e) => setPreco(e.target.value)}
+              placeholder="0,00"
+            />
           </div>
         </div>
         <button className="botao vazado menor" onClick={sugerirPreco} disabled={!custo}>

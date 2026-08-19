@@ -47,14 +47,19 @@ export async function criarMarca(
   // 23505 = unique_violation em nome_normalizado: a marca já existe com outra
   // grafia de caixa/acento. Devolver a existente em vez de falhar.
   if (error?.code === '23505') {
-    const { data: existente } = await supabase
+    const { data: existente, error: erroSelect } = await supabase
       .from('marcas').select('id, nome')
       .eq('nome_normalizado', normalizar(limpo))
       .single()
-    return existente ? { marca: existente } : { erro: 'Marca já cadastrada.' }
+    if (existente) return { marca: existente }
+    console.error('criarMarca/fallback:', erroSelect?.message ?? 'sem linha encontrada')
+    return { erro: 'Marca já cadastrada.' }
   }
 
-  if (error) return { erro: 'Não foi possível cadastrar a marca.' }
+  if (error) {
+    console.error('criarMarca:', error.code, error.message)
+    return { erro: 'Não foi possível cadastrar a marca.' }
+  }
 
   revalidatePath('/estoque')
   return { marca: data }
@@ -82,14 +87,19 @@ export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca;
     .from('tipos_peca').insert({ nome: limpo }).select('id, nome').single()
 
   if (error?.code === '23505') {
-    const { data: criadoEntreMeio } = await supabase
+    const { data: criadoEntreMeio, error: erroSelect } = await supabase
       .from('tipos_peca').select('id, nome')
       .eq('nome_normalizado', normalizar(limpo))
       .single()
-    return criadoEntreMeio ? { tipo: criadoEntreMeio } : { erro: 'Tipo já cadastrado.' }
+    if (criadoEntreMeio) return { tipo: criadoEntreMeio }
+    console.error('acharOuCriarTipo/fallback:', erroSelect?.message ?? 'sem linha encontrada')
+    return { erro: 'Tipo já cadastrado.' }
   }
 
-  if (error) return { erro: 'Não foi possível cadastrar o tipo de peça.' }
+  if (error) {
+    console.error('acharOuCriarTipo:', error.code, error.message)
+    return { erro: 'Não foi possível cadastrar o tipo de peça.' }
+  }
 
   revalidatePath('/estoque')
   return { tipo: data }

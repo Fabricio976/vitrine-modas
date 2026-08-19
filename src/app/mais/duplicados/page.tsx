@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import {
   listarMarcas, listarTipos, fundirMarcas, fundirTipos, type Marca, type TipoPeca,
 } from '@/actions/catalogo'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 export default function PaginaDuplicados() {
   const router = useRouter()
@@ -35,7 +37,7 @@ export default function PaginaDuplicados() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Juntar duplicados</span>
       </div>
@@ -49,9 +51,7 @@ export default function PaginaDuplicados() {
         </div>
 
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : (
           <>
             <Fundir titulo="Fundir marcas duplicadas" itens={marcas} onFundir={fundirMarcas} onFundido={recarregar} />

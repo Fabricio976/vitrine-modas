@@ -5,10 +5,9 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { useRouter } from 'next/navigation'
 import { estoqueBaixo, estoqueParado, type ItemParado } from '@/actions/relatorios'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 function rotuloAcabando(item: ItemParado): { texto: string; classe: string } {
   if (item.saldo === 0) return { texto: 'esgotado', classe: 'perigo' }
@@ -30,15 +29,13 @@ export default function PaginaRepor() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/mais')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">O que repor</span>
       </div>
       <div className="corpo">
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : (
           <>
             <div className="passo">Acabando ou esgotado</div>

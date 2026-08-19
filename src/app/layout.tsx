@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SincronizadorOffline } from "./sincronizador";
+import { GuardaSessao } from "./guarda-sessao";
 import { Providers } from "./Providers";
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className="h-full antialiased">
       <body>
+        <GuardaSessao />
         <SincronizadorOffline />
         <Providers>{children}</Providers>
       </body>

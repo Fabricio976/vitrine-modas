@@ -49,8 +49,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((resp) => {
-          const copia = resp.clone()
-          caches.open(CACHE).then((c) => c.put(req, copia))
+          // resp.redirected: a navegacao foi redirecionada (ex.: sessao
+          // expirada mandando para /login). Cachear esse conteudo sob a
+          // chave da URL original ('/') envenenaria o fallback offline com
+          // a tela de login em vez da tela de vendas.
+          if (resp.ok && !resp.redirected) {
+            const copia = resp.clone()
+            caches.open(CACHE).then((c) => c.put(req, copia))
+          }
           return resp
         })
         .catch(() => caches.match(req).then((r) => r || caches.match('/'))),

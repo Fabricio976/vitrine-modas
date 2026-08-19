@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clienteAutenticado, novoRegistro, limparRegistro, type RegistroDeTeste } from './setup'
+import { clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro, type RegistroDeTeste } from './setup'
 
 async function criarMarca(supabase: SupabaseClient, registro: RegistroDeTeste, prefixo: string) {
   const sufixo = crypto.randomUUID().slice(0, 8)
@@ -25,15 +25,20 @@ async function criarTipo(
   return data as { id: string; nome: string }
 }
 
+/**
+ * Cria o item com saldo/custo_medio arbitrários — direto pela service role,
+ * já que a RPC de entrada não permite gravar um estado inicial qualquer (só
+ * soma quantidade ao saldo existente). Client admin porque itens_estoque só
+ * aceita escrita via RPC desde a migration de segurança.
+ */
 async function criarItem(
-  supabase: SupabaseClient,
   registro: RegistroDeTeste,
   marcaId: string,
   tipoId: string,
   opcoes: { tamanho?: string; preco?: number; saldo?: number; custoMedio?: number } = {},
 ) {
   const { tamanho = 'M', preco = 89.9, saldo = 0, custoMedio = null } = opcoes
-  const { data, error } = await supabase
+  const { data, error } = await clienteAdmin()
     .from('itens_estoque')
     .insert({
       marca_id: marcaId, tipo_id: tipoId, tamanho, preco_venda: preco,
@@ -61,7 +66,7 @@ describe('fundir_marcas', () => {
     const origem = await criarMarca(supabase, registro, 'FusaoOrigemMarca')
     const destino = await criarMarca(supabase, registro, 'FusaoDestinoMarca')
     const tipo = await criarTipo(supabase, registro, 'FusaoTipo')
-    const item = await criarItem(supabase, registro, origem, tipo.id, { saldo: 4 })
+    const item = await criarItem(registro, origem, tipo.id, { saldo: 4 })
 
     const { data: movidos, error } = await supabase.rpc('fundir_marcas', {
       p_origem: origem, p_destino: destino,
@@ -83,10 +88,10 @@ describe('fundir_marcas', () => {
     const destino = await criarMarca(supabase, registro, 'FusaoDestinoMarca')
     const tipo = await criarTipo(supabase, registro, 'FusaoTipo')
 
-    const itemOrigem = await criarItem(supabase, registro, origem, tipo.id, {
+    const itemOrigem = await criarItem(registro, origem, tipo.id, {
       tamanho: 'G', preco: 59.9, saldo: 3, custoMedio: 10,
     })
-    const itemDestino = await criarItem(supabase, registro, destino, tipo.id, {
+    const itemDestino = await criarItem(registro, destino, tipo.id, {
       tamanho: 'G', preco: 59.9, saldo: 2, custoMedio: 20,
     })
 
@@ -147,7 +152,7 @@ describe('fundir_tipos', () => {
     const marca = await criarMarca(supabase, registro, 'FusaoMarca')
     const origem = await criarTipo(supabase, registro, 'FusaoOrigemTipo', ['apelidoorigem'])
     const destino = await criarTipo(supabase, registro, 'FusaoDestinoTipo', ['apelidodestino'])
-    const item = await criarItem(supabase, registro, marca, origem.id, { saldo: 1 })
+    const item = await criarItem(registro, marca, origem.id, { saldo: 1 })
 
     const { data: movidos, error } = await supabase.rpc('fundir_tipos', {
       p_origem: origem.id, p_destino: destino.id,
@@ -175,10 +180,10 @@ describe('fundir_tipos', () => {
     const origem = await criarTipo(supabase, registro, 'FusaoOrigemTipo')
     const destino = await criarTipo(supabase, registro, 'FusaoDestinoTipo')
 
-    const itemOrigem = await criarItem(supabase, registro, marca, origem.id, {
+    const itemOrigem = await criarItem(registro, marca, origem.id, {
       tamanho: 'P', preco: 39.9, saldo: 1, custoMedio: 12,
     })
-    const itemDestino = await criarItem(supabase, registro, marca, destino.id, {
+    const itemDestino = await criarItem(registro, marca, destino.id, {
       tamanho: 'P', preco: 39.9, saldo: 4, custoMedio: 8,
     })
 

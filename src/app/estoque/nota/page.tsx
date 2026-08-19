@@ -6,14 +6,11 @@ import { chaves } from '@/lib/cache/chaves'
 import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import { useRouter } from 'next/navigation'
-import { IconeDocumento, IconeCheck } from '@/components/Icones'
+import { IconeDocumento, IconeCheck, IconeSetaEsquerda } from '@/components/Icones'
 import { normalizar } from '@/lib/texto'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
 
 function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -250,7 +247,7 @@ export default function PaginaNota() {
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => router.push('/estoque')}>
-            ‹
+            <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Entrada por nota</span>
         </div>
@@ -311,7 +308,7 @@ export default function PaginaNota() {
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => router.push('/estoque')}>
-            ‹
+            <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Conferir</span>
           {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
@@ -410,7 +407,7 @@ export default function PaginaNota() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/estoque')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Conferir</span>
         {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
@@ -508,6 +505,9 @@ export default function PaginaNota() {
                   <input
                     className="entrada"
                     style={{ padding: '9px 10px', textAlign: 'center' }}
+                    type="number"
+                    min={0}
+                    step="0.01"
                     value={l.preco}
                     onChange={(e) => atualizarLinha(l.chave, 'preco', Number(e.target.value.replace(',', '.')) || 0)}
                   />

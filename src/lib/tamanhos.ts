@@ -14,6 +14,16 @@ export function tipoUsaTamanhoLivre(nomeTipo: string): boolean {
   return TIPOS_TAMANHO_LIVRE.includes(normalizar(nomeTipo))
 }
 
+// Boné é tamanho único de verdade — nunca teve P/M/G para vestir. Perguntar
+// o tamanho (ou pior, deixar cair como pendente por não ter resposta) é
+// fricção sem propósito; a grade dele é sempre UNICO.
+const TIPOS_SEM_TAMANHO = ['BONE']
+
+/** Tipo de peça que não usa grade de tamanho — a peça é sempre UNICO, sem perguntar. */
+export function tipoNaoTemTamanho(nomeTipo: string): boolean {
+  return TIPOS_SEM_TAMANHO.includes(normalizar(nomeTipo))
+}
+
 export function ehTamanho(txt: string): boolean {
   const t = normalizar(txt)
   if ((TAMANHOS_LETRA as readonly string[]).includes(t)) return true
@@ -28,6 +38,11 @@ export function ehTamanho(txt: string): boolean {
 
 export function ordenarTamanhos(tamanhos: (string | null)[]): (string | null)[] {
   return [...tamanhos].sort((a, b) => peso(a) - peso(b))
+}
+
+/** Comparador pronto pra usar em `.sort()` de qualquer lista com um campo de tamanho. */
+export function compararTamanhos(a: string | null, b: string | null): number {
+  return peso(a) - peso(b)
 }
 
 function peso(tamanho: string | null): number {

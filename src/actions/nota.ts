@@ -42,11 +42,17 @@ export async function analisarNotas(
     if (arquivo.size > TAMANHO_MAXIMO) return { erro: `"${arquivo.name}" passa de 10 MB.` }
   }
 
-  const analises: AnaliseNota[] = []
+  // Cada arquivo e independente (le, nao escreve nada), entao roda em paralelo:
+  // com varios caindo no fallback de IA, processar em serie multiplicava a
+  // espera pelo numero de arquivos com o caixa travado em "Lendo…".
+  const resultados = await Promise.all(
+    arquivos.map((arquivo) => arquivo.arrayBuffer().then((buf) => analisarUm(new Uint8Array(buf)))),
+  )
 
-  for (const arquivo of arquivos) {
-    const r = await analisarUm(new Uint8Array(await arquivo.arrayBuffer()))
-    if (r.erro) return { erro: `${arquivo.name}: ${r.erro}` }
+  const analises: AnaliseNota[] = []
+  for (let i = 0; i < resultados.length; i++) {
+    const r = resultados[i]
+    if (r.erro) return { erro: `${arquivos[i].name}: ${r.erro}` }
     if (r.analise) analises.push(r.analise)
   }
 

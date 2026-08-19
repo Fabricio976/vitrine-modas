@@ -5,64 +5,8 @@ import { criarClienteServidor } from '@/lib/supabase/server'
 import {
   inicioDoDiaNaLoja, horaNaLoja, dataNaLoja, limitesDoMesNaLoja, inicioDoMesNaLoja,
 } from '@/lib/data'
-import { validarRateio, type Pagamento } from '@/lib/pagamentos'
 
 export type { FormaPagamento, Pagamento } from '@/lib/pagamentos'
-
-export type ItemCarrinho = {
-  itemId: string
-  rotulo: string
-  preco: number
-  quantidade: number
-  desconto: number
-}
-
-export async function finalizarVenda(
-  itens: ItemCarrinho[],
-  pagamentos: Pagamento[],
-): Promise<{ erro?: string; vendaId?: string }> {
-  if (itens.length === 0) return { erro: 'Adicione ao menos uma peça.' }
-
-  // O mesmo cálculo que a RPC refaz no banco. Validar aqui é o que dá a
-  // mensagem boa ("falta R$ 89,90") em vez do erro cru do Postgres.
-  const totalLiquido = itens.reduce((acc, i) => acc + (i.preco - i.desconto) * i.quantidade, 0)
-  const rateio = validarRateio(totalLiquido, pagamentos)
-  if (!rateio.ok) return { erro: rateio.erro }
-
-  const supabase = await criarClienteServidor()
-
-  const { data, error } = await supabase.rpc('registrar_venda', {
-    p_itens: itens.map((i) => ({
-      item_id: i.itemId,
-      quantidade: i.quantidade,
-      preco_unitario: i.preco,
-      desconto_unitario: i.desconto,
-    })),
-    p_pagamentos: pagamentos.map((p) => ({
-      forma: p.forma,
-      valor: p.valor,
-      cliente_id: p.clienteId ?? null,
-    })),
-  })
-
-  if (error) {
-    console.error('finalizarVenda:', error.code, error.message)
-    // 23514 = check_violation. O CHECK saldo >= 0 é a única constraint que uma
-    // venda normal alcança, e o código é confiável onde o texto da mensagem não é.
-    const semEstoque = error.code === '23514' || error.message.includes('saldo')
-    return {
-      erro: semEstoque
-        ? 'Estoque insuficiente para esta venda.'
-        : 'Não foi possível registrar a venda.',
-    }
-  }
-
-  revalidatePath('/')
-  revalidatePath('/estoque')
-  revalidatePath('/historico')
-  revalidatePath('/fiado')
-  return { vendaId: data as string }
-}
 
 export type VendaDoDia = {
   id: string

@@ -49,6 +49,20 @@ describe('agruparLinhas', () => {
     expect(linhas.map((l) => l.precoSugerido).sort()).toEqual([87.9, 93.9])
   })
 
+  it('separa por custo mesmo quando os preços sugeridos coincidem no arredondamento', () => {
+    // 39.805 e 39.90 caem no mesmo preço sugerido (87.90) depois de arredondar
+    // para 'centavo_90' — mas são remessas de custo real diferente e não podem
+    // se fundir, senão o custo de uma delas some da conferência.
+    const linhas = agruparLinhas([
+      item('CAMISETA SILK LOWKEY PRETO G', 39.805),
+      item('CAMISETA SILK LOWKEY BRANCO G', 39.9),
+    ], TIPOS, 120, 'centavo_90')
+
+    expect(linhas).toHaveLength(2)
+    expect(linhas.every((l) => l.precoSugerido === 87.9)).toBe(true)
+    expect(linhas.map((l) => l.custoUnitario).sort()).toEqual([39.805, 39.9])
+  })
+
   it('guarda as descrições originais que formaram a linha', () => {
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),

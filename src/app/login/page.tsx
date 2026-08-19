@@ -1,10 +1,24 @@
 'use client'
 
-import { useActionState } from 'react'
+import { Suspense, useActionState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { entrar, type EstadoLogin } from '@/actions/auth'
 
 const ESTADO_INICIAL: EstadoLogin = { erro: '' }
+
+/** Isolado num componente próprio porque useSearchParams exige um Suspense boundary. */
+function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
+  const searchParams = useSearchParams()
+  if (escondido || searchParams.get('motivo') !== 'sessao') return null
+
+  return (
+    <div className="aviso atencao">
+      <span className="icone">!</span>
+      <span>Sua sessão expirou. Entre novamente para continuar.</span>
+    </div>
+  )
+}
 
 export default function PaginaLogin() {
   const [estado, acao, pendente] = useActionState(entrar, ESTADO_INICIAL)
@@ -24,6 +38,10 @@ export default function PaginaLogin() {
             <Image src="/logo.png" alt="Vitrine Modas" width={363} height={413} style={{ width: '100%', height: 'auto', display: 'block' }} priority />
           </div>
         </div>
+
+        <Suspense fallback={null}>
+          <AvisoSessaoExpirada escondido={Boolean(estado.erro)} />
+        </Suspense>
 
         <form action={acao} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div className="campo">

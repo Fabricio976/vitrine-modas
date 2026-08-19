@@ -1,20 +1,20 @@
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import Link from 'next/link'
 import { Doca } from '@/components/Doca'
+import { Carregando } from '@/components/Carregando'
 import { listarDevedores } from '@/actions/fiado'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
 
 export default function PaginaFiado() {
   const { data: devedores = [], isLoading: carregando } = useSWR(chaves.fiadoDevedores(), listarDevedores)
+  const [busca, setBusca] = useState('')
 
   const totalAReceber = devedores.reduce((acc, d) => acc + d.saldo, 0)
+  const filtrados = devedores.filter((d) => d.nome.toLowerCase().includes(busca.toLowerCase()))
 
   return (
     <div className="tela-app">
@@ -25,24 +25,36 @@ export default function PaginaFiado() {
         </span>
       </div>
       <div className="corpo comdoca">
+        <div className="aviso atencao">
+          <span className="icone">!</span>
+          <span>Não entra no caixa até ser pago. A lista vem da mais antiga para a mais nova.</span>
+        </div>
         <div className="heroi">
           <span className="rot">A receber</span>
           <span className="cifra">R$ {formatarReal(totalAReceber)}</span>
-          <div className="apoio">não entra no caixa até ser pago</div>
         </div>
-
+        {devedores.length > 0 && (
+          <input
+            className="entrada"
+            placeholder="Buscar pelo nome"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        )}
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : devedores.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Ninguém devendo</div>
           </div>
+        ) : filtrados.length === 0 ? (
+          <div className="miolo-vazio">
+            <div className="destaque">Nada encontrado</div>
+          </div>
         ) : (
           <>
             <div className="cartao lista">
-              {devedores.map((d) => (
+              {filtrados.map((d) => (
                 <Link key={d.id} href={`/mais/fiado/${d.id}`} className="linha-clicavel">
                   <div className="info">
                     <div className="nome">{d.nome}</div>
@@ -53,13 +65,6 @@ export default function PaginaFiado() {
                   <div className="valor">{formatarReal(d.saldo)}</div>
                 </Link>
               ))}
-            </div>
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                A lista vem da <strong style={{ display: 'inline' }}>mais antiga para a mais nova</strong>, não da maior
-                para a menor — dívida velha é a que costuma virar prejuízo.
-              </span>
             </div>
           </>
         )}

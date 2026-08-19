@@ -25,9 +25,11 @@ export function agruparLinhas(
     const { tipoId, termoTipo, tamanho } = interpretarDescricao(item.descricao, tipos)
     const precoSugerido = calcularPrecoVenda(item.valorUnitario, margem, arredondamento)
 
-    // A chave do estoque é marca + tipo + tamanho + preço. A marca é a mesma
-    // para a nota inteira, então não entra na chave aqui.
-    const chave = `${tipoId ?? termoTipo}|${tamanho ?? ''}|${precoSugerido}`
+    // A chave agrupa por CUSTO, não pelo preço sugerido: dois custos
+    // diferentes podem arredondar para o mesmo preço de venda (ex.: 39,805 e
+    // 39,90 caem ambos em 87,90 no arredondamento 'centavo_90'), e fundir esses
+    // lotes pelo preço perderia o custo real de um deles antes da conferência.
+    const chave = `${tipoId ?? termoTipo}|${tamanho ?? ''}|${item.valorUnitario}`
     const existente = mapa.get(chave)
 
     if (existente) {

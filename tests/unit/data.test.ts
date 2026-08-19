@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { inicioDoDiaNaLoja, inicioDoMesNaLoja, horaNaLoja } from '@/lib/data'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { inicioDoDiaNaLoja, inicioDoMesNaLoja, limitesDoMesNaLoja, horaNaLoja } from '@/lib/data'
 
 describe('inicioDoDiaNaLoja', () => {
   it('usa o dia da loja, não o dia UTC', () => {
@@ -45,6 +45,40 @@ describe('inicioDoMesNaLoja', () => {
 
   it('usa o mês corrente no meio do mês', () => {
     expect(inicioDoMesNaLoja(new Date('2026-08-17T18:00:00Z'))).toBe('2026-08-01')
+  })
+})
+
+describe('limitesDoMesNaLoja', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('calcula os limites a partir do mês pedido, não do relógio no momento da chamada', () => {
+    // O Brasil não tem horário de verão hoje, então -03:00 vale para
+    // qualquer mês testável agora — este teste não prova a diferença de
+    // deslocamento entre "agora" e o mês consultado (só um outro fuso com
+    // DST provaria isso). O que ele garante é que o resultado não muda
+    // conforme o relógio do sistema, que é a regressão que causava o bug:
+    // usar `new Date()` para calcular o deslocamento em vez de uma data
+    // dentro do próprio mês consultado.
+    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
+    expect(limitesDoMesNaLoja('2026-08-01')).toEqual({
+      inicio: '2026-08-01T00:00:00-03:00',
+      fim: '2026-09-01T00:00:00-03:00',
+    })
+  })
+
+  it('vira o ano ao consultar dezembro', () => {
+    expect(limitesDoMesNaLoja('2026-12-01')).toEqual({
+      inicio: '2026-12-01T00:00:00-03:00',
+      fim: '2027-01-01T00:00:00-03:00',
+    })
+  })
+
+  it('sem argumento usa o mês corrente no fuso da loja', () => {
+    vi.setSystemTime(new Date('2026-08-17T18:00:00Z'))
+    expect(limitesDoMesNaLoja()).toEqual({
+      inicio: '2026-08-01T00:00:00-03:00',
+      fim: '2026-09-01T00:00:00-03:00',
+    })
   })
 })
 

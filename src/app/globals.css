@@ -93,9 +93,10 @@ body {
   z-index: 5;
 }
 .topo .voltar {
-  font-size: 23px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ouro);
-  line-height: 1;
   background: none;
   border: none;
   padding: 0 4px 0 0;
@@ -663,6 +664,19 @@ body {
   color: var(--txt);
   font-weight: 500;
 }
+.spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--fio);
+  border-top-color: var(--ouro);
+  border-radius: 50%;
+  animation: girar 0.7s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .progresso {
   display: flex;
@@ -702,6 +716,18 @@ body {
   color: var(--txt3);
   position: sticky;
   top: 0;
+}
+/* Quando o cabeçalho de grupo tambem é o botão que recolhe/expande — reseta
+   só o que o <button> traz de fábrica, sem duplicar o resto de .diadia. */
+button.diadia {
+  border: none;
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
 }
 .diadia .soma {
   font-family: "Bodoni Moda", Georgia, serif;

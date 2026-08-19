@@ -16,10 +16,7 @@ export type ResumoMes = {
 
 export type ReceitaMarca = { marca: string; receita: number; pecas: number }
 
-export type MaisVendido = {
-  marca: string; tipo: string; tamanho: string | null
-  preco: number; vendidas: number; receita: number
-}
+export type MarcaMaisVendida = { marca: string; vendidas: number; receita: number }
 
 export type ItemParado = {
   marca: string; tipo: string; tamanho: string | null
@@ -60,16 +57,22 @@ export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> 
   }))
 }
 
-export async function maisVendidos(limite = 10): Promise<MaisVendido[]> {
+/** Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item. */
+export async function maisVendidos(limite = 10): Promise<MarcaMaisVendida[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase
-    .from('vw_mais_vendidos').select('*')
-    .order('vendidas', { ascending: false }).limit(limite)
+  const { data } = await supabase.from('vw_mais_vendidos').select('marca, vendidas, receita')
 
-  return (data ?? []).map((r) => ({
-    marca: r.marca, tipo: r.tipo, tamanho: r.tamanho,
-    preco: Number(r.preco_venda), vendidas: Number(r.vendidas), receita: Number(r.receita ?? 0),
-  }))
+  const porMarca = new Map<string, MarcaMaisVendida>()
+  for (const r of data ?? []) {
+    const atual = porMarca.get(r.marca) ?? { marca: r.marca, vendidas: 0, receita: 0 }
+    atual.vendidas += Number(r.vendidas)
+    atual.receita += Number(r.receita ?? 0)
+    porMarca.set(r.marca, atual)
+  }
+
+  return [...porMarca.values()]
+    .sort((a, b) => b.vendidas - a.vendidas)
+    .slice(0, limite)
 }
 
 export async function estoqueParado(diasMinimos = 60): Promise<ItemParado[]> {

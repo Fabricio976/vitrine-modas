@@ -31,11 +31,16 @@ export function inicioDoDiaNaLoja(agora: Date = new Date()): string {
  * argumento, o mês corrente. `mesIso` no formato AAAA-MM-01.
  */
 export function limitesDoMesNaLoja(mesIso: string = inicioDoMesNaLoja()): { inicio: string; fim: string } {
-  const deslocamento = deslocamentoNaLoja(new Date())
   const ano = Number(mesIso.slice(0, 4))
   const mes = Number(mesIso.slice(5, 7))
   const proximoAno = mes === 12 ? ano + 1 : ano
   const proximoMes = mes === 12 ? 1 : mes + 1
+
+  // O deslocamento vem de uma data DENTRO do mês consultado, não de "agora":
+  // um mês passado ou futuro pode ter um offset diferente do atual se o
+  // horário de verão for reintroduzido, e usar "agora" desalinharia a
+  // fronteira da consulta em até uma hora.
+  const deslocamento = deslocamentoNaLoja(new Date(`${mesIso}T12:00:00Z`))
 
   return {
     inicio: `${mesIso}T00:00:00${deslocamento}`,

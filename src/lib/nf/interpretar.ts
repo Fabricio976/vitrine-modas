@@ -1,5 +1,5 @@
 import { normalizar } from '@/lib/texto'
-import { ehTamanho } from '@/lib/tamanhos'
+import { ehTamanho, tipoNaoTemTamanho } from '@/lib/tamanhos'
 
 export type TipoComAliases = { id: string; nome: string; aliases: string[] }
 export type Interpretacao = { tipoId: string | null; termoTipo: string; tamanho: string | null }
@@ -27,6 +27,8 @@ export function interpretarDescricao(
   return {
     tipoId: encontrado?.id ?? null,
     termoTipo: porDuas ? duasPalavras : umaPalavra,
-    tamanho,
+    // Boné (e outro tipo sem grade) nunca fica pendente por falta de tamanho
+    // na descrição da nota — a peça é sempre UNICO.
+    tamanho: encontrado && tipoNaoTemTamanho(encontrado.nome) ? 'UNICO' : tamanho,
   }
 }

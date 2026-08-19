@@ -7,10 +7,9 @@ import { chaves } from '@/lib/cache/chaves'
 import { invalidarEstoque } from '@/lib/cache/invalidar'
 import { TAMANHOS_LETRA } from '@/lib/tamanhos'
 import { listarEstoque, distribuirTamanhos, type LinhaEstoque } from '@/actions/estoque'
-
-function formatarReal(v: number): string {
-  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+import { formatarReal } from '@/lib/formatar'
+import { IconeSetaEsquerda } from '@/components/Icones'
+import { Carregando } from '@/components/Carregando'
 
 export default function PaginaPendentes() {
   const router = useRouter()
@@ -27,15 +26,13 @@ export default function PaginaPendentes() {
     <div className="tela-app">
       <div className="topo">
         <button className="voltar" onClick={() => router.push('/estoque')}>
-          ‹
+          <IconeSetaEsquerda width={20} height={20} />
         </button>
         <span className="titulo">Tamanhos pendentes</span>
       </div>
       <div className="corpo">
         {carregando ? (
-          <div className="miolo-vazio">
-            <div className="destaque">Carregando…</div>
-          </div>
+          <Carregando />
         ) : pendentes.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Nada pendente</div>
@@ -62,11 +59,28 @@ export default function PaginaPendentes() {
 }
 
 function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvido: () => void }) {
-  const [quantidades, setQuantidades] = useState<Record<string, string>>({})
+  const [quantidades, setQuantidades] = useState<Record<string, number>>({})
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
-  const distribuido = Object.values(quantidades).reduce((s, q) => s + (Number(q) || 0), 0)
+  const distribuido = Object.values(quantidades).reduce((s, q) => s + q, 0)
+
+  function ajustar(tamanho: string, delta: number) {
+    setQuantidades((q) => {
+      const atual = q[tamanho] ?? 0
+      const distribuidoAtual = Object.values(q).reduce((s, v) => s + v, 0)
+      // Nunca deixa somar mais peças do que a linha pendente tem — sem isso
+      // dava pra distribuir mais tamanhos do que a quantidade real que chegou.
+      if (delta > 0 && distribuidoAtual >= item.saldo) return q
+      const proximo = Math.max(0, atual + delta)
+      if (proximo === 0) {
+        const resto = { ...q }
+        delete resto[tamanho]
+        return resto
+      }
+      return { ...q, [tamanho]: proximo }
+    })
+  }
 
   async function salvar() {
     setErro(null)
@@ -77,9 +91,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
     setSalvando(true)
     const r = await distribuirTamanhos(
       item.id,
-      Object.entries(quantidades)
-        .map(([tamanho, q]) => ({ tamanho, quantidade: Number(q) || 0 }))
-        .filter((d) => d.quantidade > 0),
+      Object.entries(quantidades).map(([tamanho, quantidade]) => ({ tamanho, quantidade })),
     )
     setSalvando(false)
     if (r.erro) {
@@ -99,17 +111,58 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
         {item.saldo} peça{item.saldo === 1 ? '' : 's'} sem tamanho definido
       </div>
       <div className="quadra">
-        {TAMANHOS_LETRA.map((t) => (
-          <input
-            key={t}
-            className="entrada"
-            style={{ padding: '11px 8px', textAlign: 'center', fontSize: 12.5 }}
-            inputMode="numeric"
-            placeholder={t}
-            value={quantidades[t] ?? ''}
-            onChange={(e) => setQuantidades((q) => ({ ...q, [t]: e.target.value.replace(/\D/g, '') }))}
-          />
-        ))}
+        {TAMANHOS_LETRA.map((t) => {
+          const qtd = quantidades[t] ?? 0
+          const noTeto = distribuido >= item.saldo
+          return (
+            <div
+              key={t}
+              className={`opcao centro${qtd > 0 ? ' escolhida' : ''}`}
+              style={{ flexDirection: 'column', gap: 6, padding: '10px 6px' }}
+            >
+              <button
+                type="button"
+                onClick={() => ajustar(t, 1)}
+                disabled={noTeto}
+                style={{
+                  all: 'unset', cursor: noTeto ? 'default' : 'pointer', opacity: noTeto ? 0.3 : 1,
+                  fontSize: 13, fontWeight: 700,
+                }}
+              >
+                {t}
+              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  aria-label={`Tirar uma peça ${t}`}
+                  onClick={() => ajustar(t, -1)}
+                  disabled={qtd === 0}
+                  style={{
+                    all: 'unset', cursor: qtd === 0 ? 'default' : 'pointer', opacity: qtd === 0 ? 0.3 : 1,
+                    fontSize: 15, lineHeight: 1, padding: '2px 6px',
+                  }}
+                >
+                  −
+                </button>
+                <span style={{ minWidth: 14, textAlign: 'center', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                  {qtd}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Adicionar uma peça ${t}`}
+                  onClick={() => ajustar(t, 1)}
+                  disabled={noTeto}
+                  style={{
+                    all: 'unset', cursor: noTeto ? 'default' : 'pointer', opacity: noTeto ? 0.3 : 1,
+                    fontSize: 15, lineHeight: 1, padding: '2px 6px',
+                  }}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )
+        })}
       </div>
       <div className="total" style={{ margin: '13px 0' }}>
         <span className="rotulo">Distribuídas</span>

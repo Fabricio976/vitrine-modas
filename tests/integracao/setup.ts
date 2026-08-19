@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+const serviceRole = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 /** Loga como o funcionário de teste, para auth.uid() existir dentro das RPCs. */
 export async function clienteAutenticado(): Promise<SupabaseClient> {
@@ -18,6 +19,26 @@ export async function clienteAutenticado(): Promise<SupabaseClient> {
   })
   if (error) throw new Error(`Login de teste falhou: ${error.message}`)
   return supabase
+}
+
+/**
+ * Cliente com a service role key: ignora RLS. Só para montar/desmontar
+ * fixtures de teste (criar/apagar itens_estoque direto) — nunca para as
+ * chamadas que o teste está de fato verificando, que continuam no cliente
+ * autenticado normal (`clienteAutenticado`), sujeito à mesma RLS do app real.
+ * itens_estoque só aceita escrita via RPC desde a migration de segurança
+ * (`20260819130000_seguranca_itens_estoque.sql`); os testes de integração
+ * precisam desse bypass porque montam a fixture com um insert direto.
+ */
+let admin: SupabaseClient | undefined
+export function clienteAdmin(): SupabaseClient {
+  if (!url || !serviceRole) {
+    throw new Error(
+      'NEXT_PUBLIC_SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY ausentes. Rode com `npm run test:db`, que carrega .env.local.',
+    )
+  }
+  admin ??= createClient(url, serviceRole)
+  return admin
 }
 
 /**
@@ -58,7 +79,7 @@ export async function criarItemDeTeste(
   if (erroTipo) throw new Error(`Falha ao criar tipo de teste: ${erroTipo.message}`)
   registro.tipos.push(tipo!.id)
 
-  const { data: item, error: erroItem } = await supabase
+  const { data: item, error: erroItem } = await clienteAdmin()
     .from('itens_estoque')
     .insert({ marca_id: marca!.id, tipo_id: tipo!.id, tamanho: 'M', preco_venda: preco })
     .select('id').single()
@@ -137,7 +158,7 @@ export async function limparRegistro(supabase: SupabaseClient, registro: Registr
       await supabase.from('vendas').delete().in('id', vendaIds)
     }
 
-    await supabase.from('itens_estoque').delete().in('id', registro.itens)
+    await clienteAdmin().from('itens_estoque').delete().in('id', registro.itens)
   }
 
   if (registro.tipos.length > 0) {

@@ -54,29 +54,12 @@ export async function listarEstoque(
   }))
 }
 
-/** Localiza a linha de estoque de marca+tipo+tamanho+preço, ou undefined. */
-async function acharLinha(
-  supabase: Awaited<ReturnType<typeof criarClienteServidor>>,
-  input: { marcaId: string; tipoId: string; tamanho: string | null; preco: number },
-): Promise<string | undefined> {
-  let busca = supabase
-    .from('itens_estoque')
-    .select('id')
-    .eq('marca_id', input.marcaId)
-    .eq('tipo_id', input.tipoId)
-    .eq('preco_venda', input.preco)
-
-  // Tamanho nulo exige `.is()`, não `.eq()` — em SQL `tamanho = NULL` nunca é
-  // verdadeiro, então usar eq aqui perderia toda linha de tamanho pendente e
-  // criaria uma duplicata a cada entrada.
-  busca = input.tamanho === null
-    ? busca.is('tamanho', null)
-    : busca.eq('tamanho', input.tamanho)
-
-  const { data } = await busca.maybeSingle()
-  return data?.id
-}
-
+/**
+ * Acha a linha de estoque de marca+tipo+tamanho+preço (criando se preciso) e
+ * dá entrada, tudo numa RPC só (`entrada_manual_item`, `security definer`).
+ * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` — só
+ * essa e as demais funções de escrita conseguem mudar saldo ou custo.
+ */
 export async function entradaManual(input: {
   marcaId: string
   tipoId: string
@@ -91,50 +74,24 @@ export async function entradaManual(input: {
 
   const supabase = await criarClienteServidor()
 
-  let itemId = await acharLinha(supabase, input)
-
-  if (!itemId) {
-    const { data: criado, error } = await supabase
-      .from('itens_estoque')
-      .insert({
-        marca_id: input.marcaId,
-        tipo_id: input.tipoId,
-        tamanho: input.tamanho,
-        pendente_tamanho: input.tamanho === null,
-        preco_venda: input.preco,
-      })
-      .select('id')
-      .single()
-
-    // 23505 = alguém criou a mesma linha entre a busca e o insert. A linha que
-    // queríamos existe agora; usá-la é o comportamento certo, não falhar.
-    if (error?.code === '23505') {
-      itemId = await acharLinha(supabase, input)
-    } else if (error) {
-      console.error('entradaManual/insert:', error.message)
-      return { erro: 'Não foi possível criar o item de estoque.' }
-    } else {
-      itemId = criado.id
-    }
-
-    if (!itemId) return { erro: 'Não foi possível criar o item de estoque.' }
-  }
-
-  const { error: erroRpc } = await supabase.rpc('dar_entrada', {
-    p_item_id: itemId,
+  const { data: itemId, error } = await supabase.rpc('entrada_manual_item', {
+    p_marca_id: input.marcaId,
+    p_tipo_id: input.tipoId,
+    p_tamanho: input.tamanho,
+    p_preco: input.preco,
     p_quantidade: input.quantidade,
+    p_custo: input.custo ?? null,
     p_tipo: input.tipoMovimento,
-    p_custo_unitario: input.custo ?? null,
   })
 
-  if (erroRpc) {
-    console.error('entradaManual/dar_entrada:', erroRpc.message)
+  if (error) {
+    console.error('entradaManual:', error.message)
     return { erro: 'Não foi possível registrar a entrada.' }
   }
 
   revalidatePath('/estoque')
   revalidatePath('/')
-  return { itemId }
+  return { itemId: itemId as string }
 }
 
 export async function ajustarSaldo(
@@ -165,10 +122,10 @@ export async function ajustarSaldo(
 /**
  * Distribui uma linha de "grade sortida" (tamanho pendente) em tamanhos reais.
  *
- * Implementada como um ajuste para baixo na linha pendente mais uma entrada em
- * cada linha de tamanho — assim toda peça movida deixa rastro no histórico. A
- * linha pendente é zerada, não apagada: seu histórico de movimentos precisa
- * continuar ligado a alguma linha.
+ * Uma única RPC (`distribuir_tamanhos`), uma única transação: ou toda peça
+ * movida entra nas linhas de tamanho E a linha pendente baixa, ou nada muda.
+ * Sem isso, uma falha no meio do caminho deixaria tamanhos já commitados e a
+ * pendente sem baixar — um retry duplicaria o que já tinha entrado.
  */
 export async function distribuirTamanhos(
   itemId: string,
@@ -181,37 +138,23 @@ export async function distribuirTamanhos(
 
   const { data: pendente } = await supabase
     .from('itens_estoque')
-    .select('id, marca_id, tipo_id, preco_venda, custo_medio, saldo')
+    .select('saldo')
     .eq('id', itemId)
     .single()
 
   if (!pendente) return { erro: 'Item não encontrado.' }
   if (total > pendente.saldo) return { erro: `Só há ${pendente.saldo} peças para distribuir.` }
 
-  for (const d of distribuicao) {
-    if (d.quantidade <= 0) continue
-
-    const r = await entradaManual({
-      marcaId: pendente.marca_id,
-      tipoId: pendente.tipo_id,
-      tamanho: d.tamanho,
-      preco: Number(pendente.preco_venda),
-      quantidade: d.quantidade,
-      custo: pendente.custo_medio ? Number(pendente.custo_medio) : undefined,
-      tipoMovimento: 'entrada_manual',
-    })
-    if (r.erro) return { erro: r.erro }
-  }
-
-  const { error } = await supabase.rpc('ajustar_saldo', {
-    p_item_id: itemId,
-    p_novo_saldo: pendente.saldo - total,
-    p_motivo: 'Distribuição de grade sortida por tamanho',
+  const { error } = await supabase.rpc('distribuir_tamanhos', {
+    p_item_pendente_id: itemId,
+    p_distribuicao: distribuicao
+      .filter((d) => d.quantidade > 0)
+      .map((d) => ({ tamanho: d.tamanho, quantidade: d.quantidade })),
   })
 
   if (error) {
-    console.error('distribuirTamanhos/ajustar_saldo:', error.message)
-    return { erro: 'Não foi possível baixar a linha pendente.' }
+    console.error('distribuirTamanhos:', error.message)
+    return { erro: 'Não foi possível distribuir os tamanhos.' }
   }
 
   revalidatePath('/estoque')

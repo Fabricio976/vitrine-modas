@@ -6,9 +6,10 @@ import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
 // permissao nova foi aberta no banco.
 
 import { criarClienteBrowser } from '@/lib/supabase/client'
+import { gerarId } from '@/lib/id'
 import { validarRateio, type Pagamento } from '@/lib/pagamentos'
 import {
-  salvarCatalogo, baixarSaldoLocal, enfileirar, lerFila,
+  salvarCatalogo, baixarSaldoLocal, enfileirar, lerFila, contarFila,
   atualizarNaFila, removerDaFila,
   type LinhaCatalogo, type ClienteLocal,
 } from '@/lib/offline/deposito'
@@ -17,8 +18,18 @@ import {
   type ItemFila, type VendaNaFila,
 } from '@/lib/offline/fila'
 
-/** Refaz o retrato local. Chamar ao abrir o app e depois de cada sincronizacao. */
+/**
+ * Refaz o retrato local. Chamar ao abrir o app e depois de cada sincronizacao.
+ *
+ * Com venda pendente na fila, o saldo local ja foi baixado por
+ * `baixarSaldoLocal` mas o servidor ainda nao sabe disso — buscar o retrato
+ * agora sobrescreveria esse saldo com o valor antigo (ainda cheio) e a mesma
+ * ultima peca ficaria vendavel de novo antes da venda pendente sincronizar.
+ * So faz sentido buscar retrato novo quando a fila esta vazia.
+ */
 export async function atualizarRetrato(): Promise<void> {
+  if ((await contarFila()) > 0) return
+
   const supabase = criarClienteBrowser()
 
   const [estoque, clientes] = await Promise.all([
@@ -138,7 +149,7 @@ export async function venderAgora(
   if (!rateio.ok) return { id: '', enviada: false, erro: rateio.erro }
 
   const venda: VendaNaFila = {
-    id: crypto.randomUUID(),
+    id: gerarId(),
     criadoEm: new Date().toISOString(),
     itens,
     pagamentos,
