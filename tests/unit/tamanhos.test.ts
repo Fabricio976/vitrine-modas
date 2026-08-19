@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest'
+import { ehTamanho, ordenarTamanhos, tipoUsaTamanhoLivre } from '@/lib/tamanhos'
+
+describe('ehTamanho', () => {
+  it('aceita tamanhos em letra', () => {
+    expect(ehTamanho('P')).toBe(true)
+    expect(ehTamanho('gg')).toBe(true)
+    expect(ehTamanho('Único')).toBe(true)
+  })
+
+  it('aceita tamanhos numéricos de vestuário', () => {
+    expect(ehTamanho('38')).toBe(true)
+    expect(ehTamanho('42')).toBe(true)
+  })
+
+  it('recusa números fora da faixa de vestuário', () => {
+    // 4078 é a referência GEOFV-4078 impressa em toda linha da nota da Maresia.
+    expect(ehTamanho('4078')).toBe(false)
+    expect(ehTamanho('0')).toBe(false)
+  })
+
+  it('recusa palavras comuns', () => {
+    expect(ehTamanho('PRETO')).toBe(false)
+  })
+})
+
+describe('tipoUsaTamanhoLivre', () => {
+  it('reconhece short e sunga, sem depender de caixa ou acento', () => {
+    expect(tipoUsaTamanhoLivre('Short')).toBe(true)
+    expect(tipoUsaTamanhoLivre('SUNGA')).toBe(true)
+    expect(tipoUsaTamanhoLivre('sunga')).toBe(true)
+  })
+
+  it('recusa qualquer outro tipo, que usa a grade de letras', () => {
+    expect(tipoUsaTamanhoLivre('Camiseta')).toBe(false)
+    expect(tipoUsaTamanhoLivre('Vestido')).toBe(false)
+    expect(tipoUsaTamanhoLivre('Boardshort')).toBe(false)
+  })
+})
+
+describe('ordenarTamanhos', () => {
+  it('ordena letras pela grade, não pelo alfabeto', () => {
+    expect(ordenarTamanhos(['G', 'PP', 'M', 'GG', 'P'])).toEqual(['PP', 'P', 'M', 'G', 'GG'])
+  })
+
+  it('coloca números em ordem numérica depois das letras', () => {
+    expect(ordenarTamanhos(['40', 'M', '38'])).toEqual(['M', '38', '40'])
+  })
+
+  it('joga tamanho pendente (null) para o fim', () => {
+    expect(ordenarTamanhos(['M', null, 'P'])).toEqual(['P', 'M', null])
+  })
+})

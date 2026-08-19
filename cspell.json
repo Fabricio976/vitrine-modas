@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
+  "version": "0.2",
+  "language": "en,pt,pt-BR",
+  "words": [
+    "danfe",
+    "estornada",
+    "estornar",
+    "boardshort",
+    "maresia",
+    "greenish",
+    "vitrine",
+    "supabase",
+    "unaccent",
+    "plpgsql",
+    "gen",
+    "uuid",
+    "jsonb",
+    "unpdf",
+    "netlify",
+    "turbopack",
+    "vitest",
+    "dotenv"
+  ],
+  "ignorePaths": [
+    "node_modules/**",
+    ".next/**",
+    "package-lock.json",
+    ".code-review-graph/**"
+  ]
+}

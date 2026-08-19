@@ -1,0 +1,28 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { SincronizadorOffline } from "./sincronizador";
+import { Providers } from "./Providers";
+
+export const metadata: Metadata = {
+  title: "Vitrine Modas",
+  description: "Controle de estoque da loja Vitrine Modas",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Vitrine" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#000000",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1, // impede o iOS de dar zoom quando um campo ganha foco no balcão
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pt-BR" className="h-full antialiased">
+      <body>
+        <SincronizadorOffline />
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
+}
