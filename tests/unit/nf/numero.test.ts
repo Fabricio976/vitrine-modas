@@ -10,6 +10,10 @@ describe('numeroBr', () => {
     expect(numeroBr('4.070,05')).toBe(4070.05)
   })
 
+  it('lê valor com quatro ou mais dígitos antes da vírgula sem milhar', () => {
+    expect(numeroBr('3288,60')).toBe(3288.6)
+  })
+
   it('lê inteiro sem decimais', () => {
     expect(numeroBr('1')).toBe(1)
   })

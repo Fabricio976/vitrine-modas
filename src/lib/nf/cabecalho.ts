@@ -24,8 +24,11 @@ export function parsearCabecalho(texto: string): CabecalhoNota {
 }
 
 function extrairChave(texto: string): string | null {
+  const aposRotulo = texto.match(/CHAVE DE ACESSO[\s\S]{0,80}?(\d{4}(?:\s*\d{4}){10})/i)
+  if (aposRotulo) return aposRotulo[1].replace(/\s+/g, '')
+
   // O DANFE imprime a chave de 44 dígitos como onze grupos de quatro.
-  const m = texto.match(/\b\d{4}(?:\s+\d{4}){10}\b/)
+  const m = texto.match(/\b\d{4}(?:\s+\d{4}){10}/)
   if (m) return m[0].replace(/\s+/g, '')
 
   const cru = texto.match(/\b\d{44}\b/)
@@ -56,8 +59,23 @@ function extrairMarca(texto: string): string | null {
 }
 
 function extrairValorTotal(texto: string): number | null {
-  // \s* atravessa a quebra de linha: no PDF real "VALOR NOTA" e "R$ 4.070,05"
-  // saem em linhas separadas.
-  const m = texto.match(/VALOR NOTA\s*R\$\s*([\d.,]+)/i)
-  return m ? numeroBr(m[1]) : null
+  // Padrão: "VALOR NOTA R$ 4.070,05"
+  const m1 = texto.match(/VALOR NOTA\s*R\$\s*([\d.,]+)/i)
+  if (m1) return numeroBr(m1[1])
+
+  // Padrão DANFE: cabeçalho com linha de rótulos terminando em VALOR TOTAL DA NOTA.
+  // A linha seguinte contém os valores na mesma ordem, sendo o último o total da nota.
+  const linhas = texto.split(/\r?\n/)
+  for (let i = 0; i < linhas.length; i++) {
+    if (/VALOR TOTAL DA NOTA/i.test(linhas[i])) {
+      for (let j = i + 1; j < Math.min(i + 5, linhas.length); j++) {
+        const valores = linhas[j].match(/\b(\d+(?:\.\d{3})*,\d{2})\b/g)
+        if (valores && valores.length > 0) {
+          return numeroBr(valores[valores.length - 1])
+        }
+      }
+    }
+  }
+
+  return null
 }

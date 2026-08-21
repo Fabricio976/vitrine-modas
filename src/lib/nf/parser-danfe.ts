@@ -18,7 +18,18 @@ const OITO_DIGITOS = /^\d{8}$/
 // exports os quebram em duas linhas. As duas formas precisam ser aceitas.
 const DOIS_OITO_DIGITOS = /^(\d{8})\s+(\d{8})$/
 
+// Layout Linx Fiscal Flow:
+// [descrição] [NCM 8d] [CFOP 4d] [CST 3d]? [BC ICMS] [VLR ICMS] [% ICMS][VLR TOT][VLR UNIT][QTD][UNID][CODIGO]
+const LINHA_LINX = /^([\s\S]*?)\s*(\d{8})\s+(\d{4})\s*(\d{3})?\s+([\d.,]+)\s+([\d.,]+)\s+[\d.,]+?(\d+\.\d{2})(\d+\.\d{2,10})(\d+\.\d{2,4})(PC|UN|CX|PAR|PR|JG|M2|M3|KG|DZ|L|RL|FD|KT|MIL|[A-Z]{2})([A-Z0-9_-]+)(.*)$/
+
 export function parsearItensDanfe(texto: string): ItemNota[] {
+  const itensColunas = parsearItensColunas(texto)
+  if (itensColunas.length > 0) return itensColunas
+
+  return parsearItensLinx(texto)
+}
+
+function parsearItensColunas(texto: string): ItemNota[] {
   const linhas = texto.split(/\r?\n/).map((l) => l.trim())
   const itens: ItemNota[] = []
 
@@ -76,6 +87,76 @@ export function parsearItensDanfe(texto: string): ItemNota[] {
       codigoProduto: codigos[0] ?? null,
       ncm: codigos[1] ?? null,
     })
+  }
+
+  return itens
+}
+
+function parsearItensLinx(texto: string): ItemNota[] {
+  const linhas = texto.split(/\r?\n/).map((l) => l.trim())
+  const itens: ItemNota[] = []
+
+  const inicioTabela = linhas.findIndex((l) => /DADOS DOS? PRODUTOS?/i.test(l))
+  if (inicioTabela === -1) return []
+
+  let descricaoPendente: string[] = []
+
+  for (let i = inicioTabela + 1; i < linhas.length; i++) {
+    const linha = linhas[i]
+    if (!linha) continue
+
+    // Fim da tabela de produtos
+    if (/DADOS ADICIONAIS|INFORMAÇÕES COMPLEMENTARES|CÁLCULO DO ISSQN|RESERVADO AO FISCO/i.test(linha)) {
+      descricaoPendente = []
+      continue
+    }
+    // Cabeçalho repetido em quebra de página
+    if (/DANFE|Documento Auxiliar|CHAVE DE ACESSO|PROTOCOLO DE AUTORIZAÇÃO|CONTROLE DO FISCO|Page \d+ of \d+/i.test(linha)) {
+      descricaoPendente = []
+      continue
+    }
+    if (/^% IPI|CÓDIGO V\./i.test(linha)) {
+      descricaoPendente = []
+      continue
+    }
+
+    const m = linha.match(LINHA_LINX)
+    if (m) {
+      const parteDescLinha = m[1].trim()
+      const descricaoCompleta = [...descricaoPendente, parteDescLinha].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+      descricaoPendente = []
+
+      const ncm = m[2]
+      const valorTotal = Number.parseFloat(m[7])
+      const valorUnitario = Number.parseFloat(m[8])
+      const quantidade = Number.parseFloat(m[9])
+      let codigoProduto = m[11]
+
+      // Sinais de quebra de linha do código de produto (ex: 'G' ou 'GG')
+      if (i + 1 < linhas.length) {
+        const prox = linhas[i + 1]
+        const sufixoCod = prox.match(/^([A-Z0-9]+)$/)
+        if (sufixoCod && prox.length <= 4) {
+          codigoProduto += sufixoCod[1]
+          i++
+        }
+      }
+
+      if (descricaoCompleta && quantidade > 0) {
+        itens.push({
+          descricao: descricaoCompleta,
+          quantidade,
+          valorUnitario,
+          valorTotal,
+          codigoProduto,
+          ncm,
+        })
+      }
+    } else {
+      if (!/^[\d.,\s]+$/.test(linha) && !/^\d+$/.test(linha)) {
+        descricaoPendente.push(linha)
+      }
+    }
   }
 
   return itens

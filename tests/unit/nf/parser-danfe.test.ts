@@ -49,3 +49,37 @@ describe('parsearItensDanfe', () => {
     expect(parsearItensDanfe('qualquer coisa\noutra linha')).toEqual([])
   })
 })
+
+describe('parsearItensDanfe (layout Linx - Ondas)', () => {
+  const textoOndas = readFileSync('tests/fixtures/danfe-ondas.txt', 'utf-8')
+  const itens = parsearItensDanfe(textoOndas)
+
+  it('encontra todos os 40 itens da nota', () => {
+    expect(itens).toHaveLength(40)
+  })
+
+  it('calcula a soma dos valores totais corretamente', () => {
+    const soma = itens.reduce((s, it) => s + it.valorTotal, 0)
+    expect(Number(soma.toFixed(2))).toBe(3288.60)
+  })
+
+  it('extrai descrição, tamanho e código dos produtos', () => {
+    expect(itens[0].descricao).toBe('BOARDSHORT ULTRALIGHT BASIC PRETO 42')
+    expect(itens[0].codigoProduto).toBe('BER10011796200042')
+    expect(itens[0].ncm).toBe('62034900')
+    expect(itens[0].valorUnitario).toBe(87.15)
+    expect(itens[0].valorTotal).toBe(87.15)
+    expect(itens[0].quantidade).toBe(1)
+  })
+
+  it('trata descrições com quebra de linha', () => {
+    const camisa = itens.find((it) => it.codigoProduto === 'CAM031700311100M')
+    expect(camisa?.descricao).toBe('CAMISA BOTAO LINHA MANGA CURTA NATURAL M')
+  })
+
+  it('trata códigos de produto quebrados na linha seguinte', () => {
+    const camisetaGG = itens.find((it) => it.descricao === 'CAMISETA PRETO GG')
+    expect(camisetaGG?.codigoProduto).toBe('CAM010222292000GG')
+  })
+})
+

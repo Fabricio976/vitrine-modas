@@ -56,7 +56,7 @@ export async function extrairComGemini(
   const ai = new GoogleGenAI({ apiKey: chave })
 
   const resposta = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.6-flash',
     contents: [{
       role: 'user',
       parts: [

@@ -41,3 +41,26 @@ describe('parsearCabecalho', () => {
     expect(parsearCabecalho(t).marcaSugerida).toBeNull()
   })
 })
+
+describe('parsearCabecalho (layout Linx - Ondas)', () => {
+  const textoOndas = readFileSync('tests/fixtures/danfe-ondas.txt', 'utf-8')
+  const cab = parsearCabecalho(textoOndas)
+
+  it('lê a chave de acesso com 44 dígitos', () => {
+    expect(cab.chaveAcesso).toBe('23260802851704000101550010001639251303693599')
+    expect(cab.chaveAcesso).toHaveLength(44)
+  })
+
+  it('lê o CNPJ do emitente', () => {
+    expect(cab.cnpj).toBe('02851704000101')
+  })
+
+  it('lê a razão social do emitente', () => {
+    expect(cab.emitente).toBe('ONDAS IND.E COM.DE CONFECCOES LTDA.')
+  })
+
+  it('lê o valor total da nota', () => {
+    expect(cab.valorTotal).toBe(3288.60)
+  })
+})
+

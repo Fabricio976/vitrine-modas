@@ -7,7 +7,7 @@
  */
 export function numeroBr(txt: string): number | null {
   const limpo = txt.trim()
-  if (!/^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+(\.\d+)?$/.test(limpo)) return null
+  if (!/^\d+(,\d+)?$|^\d{1,3}(\.\d{3})+(,\d+)?$|^\d+(\.\d+)?$/.test(limpo)) return null
 
   const normalizado = limpo.includes(',')
     ? limpo.replace(/\./g, '').replace(',', '.')
