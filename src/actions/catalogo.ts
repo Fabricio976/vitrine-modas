@@ -23,8 +23,8 @@ export async function listarTipos(): Promise<TipoPeca[]> {
  * Cria uma marca, mas antes procura uma quase idêntica que já exista.
  *
  * Quando `confirmado` é falso e há um parecido, nada é gravado e a sugestão
- * volta para a tela perguntar. Quem chamou reinvoca com `confirmado: true`
- * para forçar a criação.
+ * volta para a tela perguntar se o usuário quer mesmo criar a nova marca. 
+ * Se `confirmado`, a marca é criada mesmo que haja uma parecida.
  */
 export async function criarMarca(
   nome: string,
@@ -66,9 +66,9 @@ export async function criarMarca(
 }
 
 /**
- * Acha um tipo de peça pelo nome exato (ou cria). Sem a etapa de sugestão
+ * Acha um tipo de peça pelo nome exato ou cria uma nova. Sem a etapa de sugestão
  * fuzzy que `criarMarca` tem: o dicionário de tipos já vem semeado e pequeno,
- * então o risco de duplicata é baixo — e isto alimenta o atalho de balcão
+ * então o risco de duplicata é baixo e isto alimenta o atalho de balcão
  * (peça sem cadastro), que precisa ser rápido, não interativo.
  */
 export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca; erro?: string }> {
@@ -107,7 +107,7 @@ export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca;
 
 /**
  * Junta uma marca duplicada na sobrevivente: todo o estoque muda de dono e a
- * origem deixa de existir. Definitivo — não tem desfazer.
+ * origem deixa de existir. Definitivo (não tem desfazer)
  */
 export async function fundirMarcas(origemId: string, destinoId: string): Promise<{ erro?: string }> {
   if (origemId === destinoId) return { erro: 'Escolha duas marcas diferentes.' }
@@ -125,7 +125,7 @@ export async function fundirMarcas(origemId: string, destinoId: string): Promise
   return {}
 }
 
-/** Igual a `fundirMarcas`, mas para tipos de peça — os apelidos também migram. */
+// Igual a `fundirMarcas`, mas para tipos de peças os apelidos também migram
 export async function fundirTipos(origemId: string, destinoId: string): Promise<{ erro?: string }> {
   if (origemId === destinoId) return { erro: 'Escolha dois tipos diferentes.' }
 

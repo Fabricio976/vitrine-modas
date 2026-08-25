@@ -50,6 +50,7 @@ export default function PaginaNota() {
   const [linhas, setLinhas] = useState<LinhaEditavel[]>([])
   const [marcaId, setMarcaId] = useState<string | null>(null)
   const [marcaTexto, setMarcaTexto] = useState('')
+  const [marcaConfirmada, setMarcaConfirmada] = useState(false)
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -65,8 +66,12 @@ export default function PaginaNota() {
   function carregarNaTela(a: AnaliseNota) {
     setErro(null)
     setSugestaoMarca(null)
+    setMarcaConfirmada(false)
     setMarcaId(a.marcaId)
-    setMarcaTexto(a.marcaNome ?? '')
+    // Palpite tirado da razão social fica de fora do campo: ele acerta por
+    // coincidência ("ONDAS IND.E COM." vende como Greenish) e um campo já
+    // preenchido convida a confirmar no automático.
+    setMarcaTexto(a.origemMarca === 'razao-social' ? '' : (a.marcaNome ?? ''))
     setLinhas(
       a.linhas.map((l) => ({
         chave: l.chave,
@@ -150,6 +155,7 @@ export default function PaginaNota() {
     setSugestaoMarca(null)
     setMarcaTexto(resolvidoNome)
     setMarcaId(resolvidoId)
+    setMarcaConfirmada(true)
     setEnviando(false)
   }
 
@@ -171,12 +177,8 @@ export default function PaginaNota() {
     setEnviando(true)
 
     // Termos que a nota trouxe e o dicionário não conhecia são resolvidos aqui
-    // — cria o tipo se for mesmo novo, acha se o texto já bate com um
-    // existente — e ensinados ao dicionário uma vez, para a próxima nota
-    // resolver sozinha. `resolvidosNesteLote` acompanha o laço à parte do
-    // state: o state só atualiza no próximo render, e várias linhas com o
-    // mesmo termo novo (ex. 3 linhas de "Balaclava") resolveriam cada uma
-    // achando `tipos` ainda desatualizado, duplicando a entrada.
+    // cria o tipo se for mesmo novo, acha se o texto já bate com um
+    // existente e ensinados ao dicionário uma vez, para a próxima nota resolver sozinha
     const resolvidosNesteLote = new Map<string, TipoPeca>()
     const linhasResolvidas: (LinhaEditavel & { tipoId: string })[] = []
 
@@ -241,7 +243,6 @@ export default function PaginaNota() {
     router.push('/estoque')
   }
 
-  // ===================== D1 — anexar =====================
   if (!analise) {
     return (
       <div className="tela-app">
@@ -302,15 +303,20 @@ export default function PaginaNota() {
     )
   }
 
-  // ===================== D3 — marca não identificada =====================
-  if (!marcaId) {
+  // Passo obrigatório, mesmo com a marca já reconhecida pelo CNPJ. A nota
+  // inteira entra no estoque sob esta marca, e desfazer isso depois é caro
+  // perto do clique que custa aqui
+  if (!marcaConfirmada) {
+    const origem = analise.origemMarca
+    const sugestaoFraca = origem === 'razao-social' ? analise.marcaNome : null
+
     return (
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => router.push('/estoque')}>
             <IconeSetaEsquerda width={20} height={20} />
           </button>
-          <span className="titulo">Conferir</span>
+          <span className="titulo">Conferir a marca</span>
           {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
         </div>
         <div className="corpo">
@@ -322,15 +328,38 @@ export default function PaginaNota() {
             </div>
           )}
 
-          <div className="aviso atencao">
-            <span className="icone">?</span>
-            <span>
-              <strong>Não identifiquei a marca</strong>
-              {analise.cabecalho.emitente
-                ? `O emitente é "${analise.cabecalho.emitente}". Qual marca é essa?`
-                : 'Qual marca é essa?'}
-            </span>
-          </div>
+          {origem === 'cnpj' ? (
+            <div className="aviso ok">
+              <span className="icone">
+                <IconeCheck width={12} height={12} />
+              </span>
+              <span>
+                <strong>Já conheço esta empresa</strong>
+                Nas notas anteriores dela você lançou como{' '}
+                <strong style={{ display: 'inline' }}>{analise.marcaNome}</strong>. Confere?
+              </span>
+            </div>
+          ) : origem === 'catalogo' || origem === 'email' ? (
+            <div className="aviso atencao">
+              <span className="icone">?</span>
+              <span>
+                <strong>Confira a marca antes de lançar</strong>
+                {origem === 'email'
+                  ? 'Deduzi pelo e-mail impresso na nota. Se não for essa, corrija abaixo.'
+                  : 'Esse nome já existe no seu catálogo. Se não for essa marca, corrija abaixo.'}
+              </span>
+            </div>
+          ) : (
+            <div className="aviso atencao">
+              <span className="icone">?</span>
+              <span>
+                <strong>Não identifiquei a marca</strong>
+                {analise.cabecalho.emitente
+                  ? `Quem emitiu foi "${analise.cabecalho.emitente}" — essa é a razão social, que muitas vezes não é o nome da marca. Qual marca é essa?`
+                  : 'A nota não diz sob qual marca esta empresa vende. Qual marca é essa?'}
+              </span>
+            </div>
+          )}
 
           <div className="campo">
             <label>Marca</label>
@@ -344,6 +373,15 @@ export default function PaginaNota() {
               placeholder="Nome da marca"
             />
           </div>
+
+          {sugestaoFraca && marcaTexto.trim() === '' && (
+            <button
+              className="botao vazado menor"
+              onClick={() => setMarcaTexto(sugestaoFraca)}
+            >
+              Usar &ldquo;{sugestaoFraca}&rdquo; da razão social
+            </button>
+          )}
 
           {sugestaoMarca && (
             <div className="cartao ouro">
@@ -384,7 +422,7 @@ export default function PaginaNota() {
             </button>
           )}
 
-          {analise.cabecalho.cnpj && (
+          {analise.cabecalho.cnpj && origem !== 'cnpj' && (
             <div className="aviso ok">
               <span className="icone">
                 <IconeCheck width={12} height={12} />
@@ -397,7 +435,6 @@ export default function PaginaNota() {
     )
   }
 
-  // ===================== D2 — conferência =====================
   const totalPecas = linhas.reduce((s, l) => s + l.quantidade, 0)
   const totalCusto = linhas.reduce((s, l) => s + l.custo * l.quantidade, 0)
   const divergencia = analise.cabecalho.valorTotal !== null ? Math.abs(totalCusto - analise.cabecalho.valorTotal) : 0
@@ -443,9 +480,14 @@ export default function PaginaNota() {
               {formatarReal(totalCusto)}
             </div>
           </div>
-          <span className="chip ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <button
+            className="chip ok"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+            onClick={() => setMarcaConfirmada(false)}
+            title="Trocar a marca desta nota"
+          >
             marca <IconeCheck width={11} height={11} />
-          </span>
+          </button>
         </div>
 
         <div className="passo">Viraram {linhas.length} linha{linhas.length === 1 ? '' : 's'} de estoque</div>

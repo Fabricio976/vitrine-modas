@@ -26,7 +26,7 @@ export function SincronizadorOffline() {
     // producao funcionam de verdade (hash no nome = conteudo imutavel). Sem
     // essa guarda, o dev registra o SW, ele passa a servir bundle velho do
     // cache, e uma edicao de codigo parece nao ter efeito nenhum no navegador
-    // — causa raiz de varias sessoes de "por que minha mudanca nao aparece".
+    // causa raiz de varias sessoes de "por que minha mudanca nao aparece".
     if (process.env.NODE_ENV === 'production') {
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {})

@@ -19,7 +19,7 @@ export async function criarClienteServidor() {
             )
           } catch {
             // Chamado de um Server Component, onde cookies sao somente leitura.
-            // O middleware ja renova a sessao, entao ignorar aqui e seguro.
+            // O middleware ja renova a sessao, entao ignorar aqui é seguro.
           }
         },
       },

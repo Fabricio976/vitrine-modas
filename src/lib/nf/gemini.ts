@@ -8,7 +8,11 @@ const ESQUEMA = {
     chaveAcesso: { type: 'string', description: 'Chave de acesso da NF-e, 44 dígitos, sem espaços' },
     emitente: { type: 'string', description: 'Razão social do emitente' },
     cnpj: { type: 'string', description: 'CNPJ do emitente, só dígitos' },
-    marcaSugerida: { type: 'string', description: 'Marca das roupas, deduzida do emitente ou do e-mail' },
+    marcaSugerida: { type: 'string', description: 'Nome comercial curto da marca — não a razão social jurídica completa' },
+    marcaVeioDoEmail: {
+      type: 'boolean',
+      description: 'true somente se marcaSugerida foi lida do domínio do e-mail do emitente impresso na nota',
+    },
     valorTotal: { type: 'number', description: 'Valor total da nota' },
     itens: {
       type: 'array',
@@ -37,8 +41,18 @@ Regras:
 - "descricao" deve ser o texto do produto exatamente como impresso, unindo quebras de linha
   com um espaço. Não inclua código de pedido/referência (padrões como "XXXX-0000").
 - Valores usam vírgula decimal na nota; devolva números com ponto decimal.
-- "marcaSugerida" sai do domínio do e-mail do emitente ou da razão social. Se não der para
-  deduzir, deixe vazio. Nunca invente.
+- "marcaSugerida" é um nome comercial curto, nunca a razão social jurídica inteira:
+  - Havendo e-mail do emitente, use o nome que aparece no domínio e devolva
+    "marcaVeioDoEmail": true.
+  - Senão, extraia da razão social só o nome próprio/fantasia, removendo tipo societário
+    (LTDA, ME, EIRELI, S.A., S/A etc.), ramo genérico (IND., COM., INDÚSTRIA, COMÉRCIO,
+    CONFECÇÕES, TÊXTIL etc.) e pontuação. Exemplo: "ONDAS IND.E COM.DE CONFECCOES LTDA."
+    vira "Ondas". Devolva "marcaVeioDoEmail": false.
+  - Se não sobrar nome próprio reconhecível depois de remover esses termos, deixe vazio.
+- Copie a marca do que está IMPRESSO nesta nota e nada mais. Não use conhecimento
+  próprio sobre a empresa, o CNPJ ou o mercado para deduzir sob qual marca ela vende:
+  a razão social frequentemente não tem relação com o nome comercial, e um palpite
+  errado aqui entra no estoque como marca errada. Na dúvida, deixe vazio.
 - Se um campo não existir na nota, omita-o em vez de preencher com um palpite.`
 
 /**
@@ -75,6 +89,7 @@ export async function extrairComGemini(
       emitente: bruto.emitente || null,
       cnpj: bruto.cnpj?.replace(/\D/g, '') || null,
       marcaSugerida: bruto.marcaSugerida || null,
+      marcaConfiavel: bruto.marcaVeioDoEmail === true && Boolean(bruto.marcaSugerida),
       valorTotal: typeof bruto.valorTotal === 'number' ? bruto.valorTotal : null,
     },
     itens: (bruto.itens ?? []).map((i: Record<string, unknown>) => ({

@@ -9,6 +9,13 @@ import type { CabecalhoNota } from '@/lib/nf/cabecalho'
 import { lerConfiguracoes } from '@/actions/estoque'
 import { sugerirParecido, normalizar } from '@/lib/texto'
 
+/**
+ * De onde saiu o nome da marca, do sinal mais forte para o mais fraco. A tela
+ * de confirmação usa isso para decidir o que pré-preencher: 'razao-social' é
+ * palpite fraco e entra apenas como sugestão oferecida, nunca já no campo.
+ */
+export type OrigemMarca = 'cnpj' | 'catalogo' | 'email' | 'razao-social'
+
 export type AnaliseNota = {
   cabecalho: CabecalhoNota
   linhas: LinhaConferencia[]
@@ -16,6 +23,7 @@ export type AnaliseNota = {
   jaImportada: boolean
   marcaId: string | null
   marcaNome: string | null
+  origemMarca: OrigemMarca | null
 }
 
 const TAMANHO_MAXIMO = 10 * 1024 * 1024 // 10 MB
@@ -113,6 +121,14 @@ async function analisarUm(
 
   const marca = porCnpj ?? porNome ?? null
 
+  const origemMarca: OrigemMarca | null = porCnpj
+    ? 'cnpj'
+    : porNome
+      ? 'catalogo'
+      : sugerida
+        ? (extracao.cabecalho.marcaConfiavel ? 'email' : 'razao-social')
+        : null
+
   return {
     analise: {
       cabecalho: extracao.cabecalho,
@@ -120,6 +136,7 @@ async function analisarUm(
       jaImportada,
       marcaId: marca?.id ?? null,
       marcaNome: marca?.nome ?? extracao.cabecalho.marcaSugerida ?? null,
+      origemMarca,
       linhas: agruparLinhas(extracao.itens, tipos, config.margemPadrao, config.arredondamento),
     },
   }
@@ -138,7 +155,7 @@ export type LinhaFinal = {
  * Grava a nota conferida no estoque numa transação só (RPC `importar_nota`):
  * ou todas as linhas entram, ou nenhuma entra. O CNPJ só é gravado na marca se
  * ela ainda não tinha um — é o que faz a próxima nota do mesmo emitente
- * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ.
+ * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ. 
  */
 export async function importarNota(
   marcaId: string,

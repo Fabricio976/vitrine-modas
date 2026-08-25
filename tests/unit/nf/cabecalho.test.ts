@@ -25,6 +25,11 @@ describe('parsearCabecalho', () => {
     expect(cab.marcaSugerida).toBe('Maresia')
   })
 
+  it('marca a dedução por e-mail como confiável', () => {
+    // O domínio é escolha do próprio emitente: é o sinal mais forte que a nota dá.
+    expect(cab.marcaConfiavel).toBe(true)
+  })
+
   it('lê o valor total mesmo quebrado em duas linhas', () => {
     // No PDF real "VALOR NOTA" e "R$ 4.070,05" caem em linhas separadas.
     expect(cab.valorTotal).toBe(4070.05)
@@ -61,6 +66,45 @@ describe('parsearCabecalho (layout Linx - Ondas)', () => {
 
   it('lê o valor total da nota', () => {
     expect(cab.valorTotal).toBe(3288.60)
+  })
+
+  it('sem e-mail, cai na razão social e avisa que o palpite é fraco', () => {
+    // Esta nota não traz e-mail. O nome comercial real é "Greenish", que não
+    // aparece em lugar nenhum do PDF — daí o palpite entrar como não confiável.
+    expect(cab.marcaSugerida).toBe('Ondas')
+    expect(cab.marcaConfiavel).toBe(false)
+  })
+})
+
+describe('marca deduzida da razão social', () => {
+  const comEmitente = (razao: string) =>
+    parsearCabecalho(`RECEBEMOS DE ${razao} OS PRODUTOS`)
+
+  it('corta o ramo de atividade e o tipo societário', () => {
+    expect(comEmitente('ONDAS IND.E COM.DE CONFECCOES LTDA.').marcaSugerida).toBe('Ondas')
+    expect(comEmitente('SAND BEACH INDUSTRIA DE CONFECCOES LTDA').marcaSugerida).toBe('Sand Beach')
+    expect(comEmitente('DUDALINA S.A.').marcaSugerida).toBe('Dudalina')
+    expect(comEmitente('MALWEE MALHAS LTDA').marcaSugerida).toBe('Malwee')
+  })
+
+  it('nunca devolve palpite quando o nome próprio não sobra', () => {
+    // Sem nome próprio antes do ramo, qualquer chute seria invenção.
+    expect(comEmitente('CONFECCOES REUNIDAS LTDA').marcaSugerida).toBeNull()
+    expect(comEmitente('INDUSTRIA E COMERCIO DE ROUPAS LTDA').marcaSugerida).toBeNull()
+  })
+
+  it('prefere o e-mail à razão social quando os dois existem', () => {
+    const cab = parsearCabecalho(
+      'RECEBEMOS DE SAND BEACH INDUSTRIA DE CONFECCOES LTDA OS PRODUTOS\nE-MAIL: x@maresia.com.br',
+    )
+    expect(cab.marcaSugerida).toBe('Maresia')
+    expect(cab.marcaConfiavel).toBe(true)
+  })
+
+  it('sem emitente e sem e-mail, não inventa nada', () => {
+    const cab = parsearCabecalho('nada aqui')
+    expect(cab.marcaSugerida).toBeNull()
+    expect(cab.marcaConfiavel).toBe(false)
   })
 })
 

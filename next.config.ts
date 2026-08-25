@@ -1,10 +1,84 @@
 import type { NextConfig } from "next";
 
+const emDesenvolvimento = process.env.NODE_ENV !== "production";
+
+// O app só fala com a própria origem e com o Supabase. A URL vem do env em
+// vez de escrita à mão para o CSP não silenciosamente bloquear tudo no dia em
+// que o projeto Supabase mudar — o wss é o realtime/refresh de sessão.
+const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const origensSupabase = supabase
+  ? `${supabase} ${supabase.replace(/^https:/, "wss:")}`
+  : "";
+
+const csp = [
+  "default-src 'self'",
+  // 'unsafe-inline' é o limite prático sem nonce: o Next injeta os scripts de
+  // hidratação inline em toda página. O que continua valendo é o 'self' — um
+  // script de domínio externo não carrega, que é o vetor que importa aqui.
+  // 'unsafe-eval' só em dev, onde o Turbopack precisa dele para o HMR.
+  `script-src 'self' 'unsafe-inline'${emDesenvolvimento ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  // blob: e data: cobrem o PDF da nota fiscal lido no cliente antes do upload.
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self' ${origensSupabase}${emDesenvolvimento ? " ws: http://localhost:*" : ""}`,
+  "worker-src 'self'", // sw.js, o service worker do modo offline
+  "manifest-src 'self'",
+  "frame-ancestors 'none'", // o mesmo que X-Frame-Options, para navegador moderno
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  ...(emDesenvolvimento ? [] : ["upgrade-insecure-requests"]),
+]
+  .filter(Boolean)
+  .join("; ");
+
 const nextConfig: NextConfig = {
   // Sem isso o Next.js recusa em dev qualquer requisição que não venha de
   // localhost — o celular na rede local chega a abrir a conexão TCP, mas o
   // Next responde bloqueando por origem. Ajuste o IP se o da máquina mudar.
   allowedDevOrigins: ["192.168.0.107"],
+  images: {
+    // As únicas imagens do app são a logo (public/logo.png), renderizada em
+    // dois tamanhos fixos — não vale a pena configurar Cloudflare Images só
+    // para isso. unoptimized serve o PNG puro, sem redimensionar no request.
+    unoptimized: true,
+  },
+  async headers() {
+    return [
+      {
+        source: "/:caminho*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          // O app inteiro fica atrás de login e não tem nada para ser embutido
+          // em outro site, então negar moldura é grátis e mata clickjacking.
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Impede que a URL da loja vaze no Referer ao clicar para fora.
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Nada aqui usa câmera, microfone ou localização — desligar por padrão
+          // vale mais depois do deploy, quando o app roda no celular.
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+          // HSTS só faz sentido sobre HTTPS de verdade: em dev o host é http e
+          // o header prenderia o navegador num redirect que localhost não serve.
+          ...(emDesenvolvimento
+            ? []
+            : [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains",
+                },
+              ]),
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
+
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+initOpenNextCloudflareForDev();

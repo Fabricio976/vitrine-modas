@@ -26,10 +26,8 @@ export async function listarEstoque(
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
-  // precisa mostrar a linha zerada, senão um saldo errado fica inalcançável —
-  // o item desaparece exatamente quando alguém precisa corrigi-lo.
+  // precisa mostrar a linha zerada, senão um saldo errado fica inalcançável
   if (!filtro.incluirZerados) query = query.gt('saldo', 0)
-
   if (filtro.marcaId) query = query.eq('marca_id', filtro.marcaId)
   if (filtro.tamanho) query = query.eq('tamanho', filtro.tamanho)
 
@@ -57,7 +55,7 @@ export async function listarEstoque(
 /**
  * Acha a linha de estoque de marca+tipo+tamanho+preço (criando se preciso) e
  * dá entrada, tudo numa RPC só (`entrada_manual_item`, `security definer`).
- * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` — só
+ * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` só
  * essa e as demais funções de escrita conseguem mudar saldo ou custo.
  */
 export async function entradaManual(input: {

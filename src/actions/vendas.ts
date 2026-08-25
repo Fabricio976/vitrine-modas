@@ -13,8 +13,7 @@ export type VendaDoDia = {
   hora: string
   total: number
   desconto: number
-  /** Uma venda pode ter mais de uma: "dinheiro + fiado". */
-  formasPagamento: string[]
+  formasPagamento: string[] // Uma venda pode ter mais de uma: "dinheiro + fiado"
   status: string
   itens: string[]
 }
@@ -59,7 +58,6 @@ export async function listarVendasDoDia(): Promise<VendaDoDia[]> {
 
 export type VendaDoMes = VendaDoDia & { dia: string }
 
-/** Igual a `listarVendasDoDia`, mas o mês inteiro (AAAA-MM-01), com `dia` (AAAA-MM-DD) para agrupar na tela. */
 export async function listarVendasDoMes(mesIso?: string): Promise<VendaDoMes[]> {
   const supabase = await criarClienteServidor()
   const { inicio, fim } = limitesDoMesNaLoja(mesIso ?? inicioDoMesNaLoja())

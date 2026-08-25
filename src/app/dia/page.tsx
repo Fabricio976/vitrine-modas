@@ -109,7 +109,6 @@ export default function PaginaDia() {
     setVendaAberta(null)
   }
 
-  // ===================== detalhe da venda =====================
   if (vendaAberta) {
     return (
       <div className="tela-app">
@@ -167,7 +166,6 @@ export default function PaginaDia() {
     )
   }
 
-  // ===================== E1 — vendas do mês =====================
   return (
     <div className="tela-app">
       <div className="topo">

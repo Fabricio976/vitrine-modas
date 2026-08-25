@@ -14,8 +14,9 @@ export type Devedor = {
 }
 
 /**
- * Quem está devendo, da dívida MAIS ANTIGA para a mais nova — não da maior
- * para a menor. Dívida velha é a que costuma virar prejuízo.
+ * Quem está devendo, da dívida MAIS ANTIGA para a mais nova
+ * 
+ * Dívida velha é a que costuma virar prejuízo.
  */
 export async function listarDevedores(): Promise<Devedor[]> {
   const supabase = await criarClienteServidor()
@@ -49,8 +50,7 @@ export type LancamentoFiado = {
   descricao: string
   detalhe: string
   valor: number
-  /** true = pagamento (abate a dívida); false = compra (soma). */
-  abate: boolean
+  abate: boolean // true = pagamento (abate a dívida); false = compra (soma). 
 }
 
 export async function extratoDoCliente(clienteId: string): Promise<LancamentoFiado[]> {

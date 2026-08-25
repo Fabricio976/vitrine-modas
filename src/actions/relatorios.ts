@@ -57,7 +57,7 @@ export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> 
   }))
 }
 
-/** Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item. */
+// Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item
 export async function maisVendidos(limite = 10): Promise<MarcaMaisVendida[]> {
   const supabase = await criarClienteServidor()
   const { data } = await supabase.from('vw_mais_vendidos').select('marca, vendidas, receita')
@@ -116,7 +116,7 @@ export async function estoqueBaixo(): Promise<ItemParado[]> {
 
 export type VendaPorDia = { dia: string; total: number }
 
-/** Total vendido por dia, últimos N dias corridos (hoje incluso) — cruza mês quando preciso, ao contrário de `resumoDoMes`. */
+// Total vendido por dia, últimos N dias corridos (hoje incluso) 
 export async function vendasPorDia(dias = 14): Promise<VendaPorDia[]> {
   const supabase = await criarClienteServidor()
   const desde = inicioDoDiaNaLoja(new Date(Date.now() - (dias - 1) * 86_400_000))

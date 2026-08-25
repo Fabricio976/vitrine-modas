@@ -69,8 +69,8 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
     setQuantidades((q) => {
       const atual = q[tamanho] ?? 0
       const distribuidoAtual = Object.values(q).reduce((s, v) => s + v, 0)
-      // Nunca deixa somar mais peças do que a linha pendente tem — sem isso
-      // dava pra distribuir mais tamanhos do que a quantidade real que chegou.
+      // Nunca deixa somar mais peças do que a linha pendente tem, sem isso
+      // distribui mais tamanhos do que a quantidade real que chegou
       if (delta > 0 && distribuidoAtual >= item.saldo) return q
       const proximo = Math.max(0, atual + delta)
       if (proximo === 0) {
