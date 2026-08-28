@@ -99,6 +99,7 @@ export async function extrairComGemini(
       valorTotal: Number(i.valorTotal ?? 0),
       codigoProduto: i.codigoProduto ? String(i.codigoProduto) : null,
       ncm: i.ncm ? String(i.ncm) : null,
+      codigoBarras: null,
     })).filter((i: ItemNota) => i.descricao && i.quantidade > 0),
   }
 }

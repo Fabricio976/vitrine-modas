@@ -10,7 +10,7 @@ const TIPOS: TipoComAliases[] = [
 
 const item = (descricao: string, valorUnitario: number): ItemNota => ({
   descricao, quantidade: 1, valorUnitario, valorTotal: valorUnitario,
-  codigoProduto: null, ncm: null,
+  codigoProduto: null, ncm: null, codigoBarras: null,
 })
 
 describe('agruparLinhas', () => {

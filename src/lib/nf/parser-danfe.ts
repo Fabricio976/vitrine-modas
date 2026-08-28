@@ -7,6 +7,7 @@ export type ItemNota = {
   valorTotal: number
   codigoProduto: string | null
   ncm: string | null
+  codigoBarras: string | null
 }
 
 // CST, CFOP, unidade, quantidade, valor unitário, valor total, e depois o que o
@@ -86,6 +87,7 @@ function parsearItensColunas(texto: string): ItemNota[] {
       valorTotal,
       codigoProduto: codigos[0] ?? null,
       ncm: codigos[1] ?? null,
+      codigoBarras: null,
     })
   }
 
@@ -150,6 +152,7 @@ function parsearItensLinx(texto: string): ItemNota[] {
           valorTotal,
           codigoProduto,
           ncm,
+          codigoBarras: null,
         })
       }
     } else {

@@ -1,0 +1,126 @@
+import { XMLParser } from 'fast-xml-parser'
+import { marcaDaRazaoSocial, type CabecalhoNota } from './cabecalho'
+import type { ItemNota } from './parser-danfe'
+
+// parseTagValue: false mantem tudo como string. Sem isso o parser converteria
+// cProd "10003273" em number e perderia zeros a esquerda de codigos que os
+// tem; a conversao numerica fica explicita, campo a campo.
+// isArray em `det`: numa nota de um item so o parser devolveria um objeto, e
+// a nota inteira importaria como zero itens sem ninguem reclamar.
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '@_',
+  parseTagValue: false,
+  trimValues: true,
+  isArray: (_nome, jpath) => String(jpath).endsWith('.det'),
+})
+
+export function parsearNotaXml(xml: string): {
+  cabecalho: CabecalhoNota
+  itens: ItemNota[]
+} {
+  const raiz = parser.parse(xml)
+  const infNFe = raiz?.nfeProc?.NFe?.infNFe ?? raiz?.NFe?.infNFe
+
+  if (!infNFe) {
+    throw new Error('Este XML não é uma NF-e: não encontrei <infNFe>.')
+  }
+
+  const dets: unknown[] = Array.isArray(infNFe.det) ? infNFe.det : []
+
+  const itens: ItemNota[] = dets.map((det, idx) => {
+    const detObj = det as { '@_nItem'?: string; prod?: Record<string, unknown> }
+    const prodObj = detObj.prod ?? {}
+    const nItem = detObj['@_nItem'] ?? String(idx + 1)
+    const cProd = texto(prodObj.cProd)
+
+    const descricao = texto(prodObj.xProd)
+    if (!descricao) {
+      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: descrição ausente ou vazia.`)
+    }
+
+    const quantidade = numeroOuNulo(prodObj.qCom)
+    if (quantidade === null || quantidade <= 0) {
+      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: quantidade inválida ou ausente (qCom="${prodObj.qCom}").`)
+    }
+
+    const valorUnitario = numeroOuNulo(prodObj.vUnCom)
+    if (valorUnitario === null) {
+      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: valor unitário inválido ou ausente (vUnCom="${prodObj.vUnCom}").`)
+    }
+
+    const valorTotal = numeroOuNulo(prodObj.vProd)
+    if (valorTotal === null) {
+      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: valor total inválido ou ausente (vProd="${prodObj.vProd}").`)
+    }
+
+    return {
+      descricao,
+      quantidade,
+      valorUnitario,
+      valorTotal,
+      codigoProduto: cProd,
+      ncm: texto(prodObj.NCM),
+      codigoBarras: gtin(prodObj.cEAN) ?? gtin(prodObj.cEANTrib),
+    }
+  })
+
+  const razaoSocial = texto(infNFe.emit?.xNome)
+
+  return {
+    cabecalho: {
+      chaveAcesso: chaveDoId(infNFe['@_Id']),
+      emitente: razaoSocial,
+      cnpj: texto(infNFe.emit?.CNPJ)?.replace(/\D/g, '') ?? null,
+      marcaSugerida: razaoSocial ? marcaDaRazaoSocial(razaoSocial) : null,
+      // Nome tirado da razao social e palpite fraco por definicao — "ONDAS
+      // IND.E COM.DE CONFECCOES LTDA." vende como Greenish. Quem resolve de
+      // verdade e o CNPJ ja confirmado no banco, e isso acontece em
+      // analisarUm, nao aqui.
+      marcaConfiavel: false,
+      valorTotal: numeroOuNulo(infNFe.total?.ICMSTot?.vNF),
+    },
+    itens,
+  }
+}
+
+function texto(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const limpo = v.replace(/\s+/g, ' ').trim()
+  return limpo === '' ? null : limpo
+}
+
+function numeroOuNulo(v: unknown): number | null {
+  const s = texto(v)
+  if (s === null) return null
+  const n = Number(s)
+  return Number.isFinite(n) ? n : null
+}
+
+// "SEM GTIN" e o preenchimento oficial para produto sem codigo de barras
+// registrado. E ausencia de dado de verdade, nao falha escondida: o item
+// importa normalmente, apenas sem vinculo automatico.
+function gtin(v: unknown): string | null {
+  const s = texto(v)
+  if (s === null || /^SEM\s*GTIN$/i.test(s)) return null
+  return s
+}
+
+/**
+ * O Id do infNFe e "NFe" + os 44 digitos da chave de acesso.
+ *
+ * Um Id ausente e estado possivel; devolver null desliga a guarda de duplicata
+ * de forma consciente. Um Id presente mas malformado nao e: significa arquivo
+ * corrompido, e engolir isso desligaria a mesma guarda em silencio — a nota
+ * entraria duas vezes sem ninguem ver.
+ */
+function chaveDoId(v: unknown): string | null {
+  const bruto = texto(v)
+  if (bruto === null) return null
+
+  const chave = bruto.replace(/^NFe/i, '')
+  if (!/^\d{44}$/.test(chave)) {
+    throw new Error(`Chave de acesso inválida no XML: "${bruto}".`)
+  }
+  return chave
+}

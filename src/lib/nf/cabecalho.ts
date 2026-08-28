@@ -114,7 +114,7 @@ function marcaDoEmail(texto: string): string | null {
  * Cortar (em vez de filtrar termo a termo) preserva a ordem das palavras e
  * evita colar pedaços soltos num nome que a nota nunca escreveu.
  */
-function marcaDaRazaoSocial(emitente: string): string | null {
+export function marcaDaRazaoSocial(emitente: string): string | null {
   const semTipo = emitente.replace(TIPO_SOCIETARIO, '')
   const tokens = semTipo.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
