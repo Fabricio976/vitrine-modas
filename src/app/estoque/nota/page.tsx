@@ -35,6 +35,7 @@ type LinhaEditavel = {
   preco: number
   custo: number
   origens: string[]
+  codigosBarras: string[]
 }
 
 export default function PaginaNota() {
@@ -86,6 +87,7 @@ export default function PaginaNota() {
         preco: l.precoSugerido,
         custo: l.custoUnitario,
         origens: l.origens,
+        codigosBarras: l.codigosBarras,
       })),
     )
   }
@@ -222,6 +224,7 @@ export default function PaginaNota() {
         preco: l.preco,
         custo: l.custo || null,
         origem: l.origens.join(' | '),
+        codigosBarras: l.codigosBarras,
       })),
       analise?.cabecalho.chaveAcesso ?? null,
       analise?.cabecalho.cnpj ?? null,

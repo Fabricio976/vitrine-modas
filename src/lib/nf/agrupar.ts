@@ -11,6 +11,10 @@ export type LinhaConferencia = {
   custoUnitario: number
   precoSugerido: number
   origens: string[]
+  // Plural: a chave de agrupamento nao inclui o modelo, entao dois SKUs do
+  // fabricante podem cair na mesma linha, cada um com seu EAN. Todos apontam
+  // para a mesma linha de estoque.
+  codigosBarras: string[]
 }
 
 export function agruparLinhas(
@@ -35,6 +39,7 @@ export function agruparLinhas(
     if (existente) {
       existente.quantidade += item.quantidade
       existente.origens.push(item.descricao)
+      if (item.codigoBarras) existente.codigosBarras.push(item.codigoBarras)
       continue
     }
 
@@ -47,6 +52,7 @@ export function agruparLinhas(
       custoUnitario: item.valorUnitario,
       precoSugerido,
       origens: [item.descricao],
+      codigosBarras: item.codigoBarras ? [item.codigoBarras] : [],
     })
   }
 

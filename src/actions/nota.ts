@@ -159,6 +159,7 @@ export type LinhaFinal = {
   preco: number
   custo: number | null
   origem: string
+  codigosBarras: string[]
 }
 
 /**
@@ -191,6 +192,7 @@ export async function importarNota(
       preco: l.preco,
       custo: l.custo,
       origem: l.origem,
+      codigos_barras: l.codigosBarras,
     })),
   })
 

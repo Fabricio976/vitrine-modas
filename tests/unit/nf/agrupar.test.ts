@@ -92,6 +92,24 @@ describe('agruparLinhas', () => {
 
     expect(linhas[0].quantidade).toBe(12)
   })
+
+  it('junta os códigos de barras dos itens que caem na mesma linha', () => {
+    const itens = [
+      { descricao: 'BOARDSHORT AZUL 42', quantidade: 1, valorUnitario: 87.15,
+        valorTotal: 87.15, codigoProduto: 'A42', ncm: null, codigoBarras: '7891111111118' },
+      { descricao: 'BOARDSHORT VERDE 42', quantidade: 2, valorUnitario: 87.15,
+        valorTotal: 174.30, codigoProduto: 'V42', ncm: null, codigoBarras: '7892222222225' },
+    ]
+    const [linha] = agruparLinhas(itens, [], 100, 'centavo_90')
+
+    expect(linha.quantidade).toBe(3)
+    expect(linha.codigosBarras).toEqual(['7891111111118', '7892222222225'])
+  })
+
+  it('ignora item sem código de barras sem furar a lista', () => {
+    const linhas = agruparLinhas([item('CAMISETA P', 10)], [], 100, 'centavo_90')
+    expect(linhas[0].codigosBarras).toEqual([])
+  })
 })
 
 describe('página real da nota, de ponta a ponta', () => {
