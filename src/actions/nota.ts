@@ -29,6 +29,14 @@ export type AnaliseNota = {
 const TAMANHO_MAXIMO = 10 * 1024 * 1024 // 10 MB
 const MAXIMO_ARQUIVOS = 10
 
+const TIPOS_ACEITOS = new Set(['application/pdf', 'text/xml', 'application/xml'])
+
+// O iPhone manda XML com `type` vazio, então a extensão é a segunda chance. A
+// checagem real do conteúdo acontece em extrairNota, pela assinatura do arquivo.
+function formatoAceito(arquivo: File): boolean {
+  return TIPOS_ACEITOS.has(arquivo.type) || /\.(pdf|xml)$/i.test(arquivo.name)
+}
+
 /**
  * Uma compra costuma chegar como duas ou três notas, então o upload aceita
  * vários arquivos e devolve uma análise por arquivo. Elas são conferidas e
@@ -40,13 +48,15 @@ export async function analisarNotas(
 ): Promise<{ analises?: AnaliseNota[]; erro?: string }> {
   const arquivos = formData.getAll('arquivos').filter((a): a is File => a instanceof File)
 
-  if (arquivos.length === 0) return { erro: 'Anexe o PDF da nota.' }
+  if (arquivos.length === 0) return { erro: 'Anexe o PDF ou o XML da nota.' }
   if (arquivos.length > MAXIMO_ARQUIVOS) {
     return { erro: `No máximo ${MAXIMO_ARQUIVOS} arquivos por vez.` }
   }
 
   for (const arquivo of arquivos) {
-    if (arquivo.type !== 'application/pdf') return { erro: `"${arquivo.name}" não é um PDF.` }
+    if (!formatoAceito(arquivo)) {
+      return { erro: `"${arquivo.name}" não é um PDF nem um XML de nota.` }
+    }
     if (arquivo.size > TAMANHO_MAXIMO) return { erro: `"${arquivo.name}" passa de 10 MB.` }
   }
 
@@ -68,16 +78,16 @@ export async function analisarNotas(
 }
 
 async function analisarUm(
-  pdf: Uint8Array,
+  bytes: Uint8Array,
 ): Promise<{ analise?: AnaliseNota; erro?: string }> {
   const supabase = await criarClienteServidor()
 
   let extracao
   try {
-    extracao = await extrairNota(pdf)
+    extracao = await extrairNota(bytes)
   } catch (e) {
     console.error('analisarUm/extrairNota:', e)
-    return { erro: 'Não foi possível ler o PDF. Lance a mercadoria manualmente.' }
+    return { erro: 'Não foi possível ler o arquivo. Lance a mercadoria manualmente.' }
   }
 
   if (extracao.itens.length === 0) {

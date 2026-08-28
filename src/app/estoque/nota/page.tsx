@@ -258,7 +258,7 @@ export default function PaginaNota() {
           <label className="solta" style={{ cursor: 'pointer', display: 'block' }}>
             <input
               type="file"
-              accept="application/pdf"
+              accept="application/pdf,text/xml,application/xml,.pdf,.xml"
               multiple
               hidden
               onChange={(e) => setArquivos(Array.from(e.target.files ?? []))}
@@ -267,7 +267,7 @@ export default function PaginaNota() {
               <IconeDocumento width={32} height={32} />
             </span>
             <div style={{ fontWeight: 700, color: 'var(--txt)', marginTop: 10, fontSize: 16.5 }}>
-              Anexar PDF das notas
+              Anexar PDF ou XML das notas
             </div>
             <div style={{ fontSize: 13.5, marginTop: 3 }}>Pode mandar mais de uma de uma vez</div>
           </label>
