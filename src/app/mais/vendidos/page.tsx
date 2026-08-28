@@ -8,10 +8,11 @@ import { maisVendidos } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 export default function PaginaMaisVendidos() {
   const router = useRouter()
-  const { data: itens = [], isLoading: carregando } = useSWR(chaves.vendidosTop(), () => maisVendidos(20))
+  const { data: itens = [], isLoading: carregando, error: erroCarregamento } = useSWR(chaves.vendidosTop(), () => maisVendidos(20))
 
   return (
     <div className="tela-app">
@@ -22,7 +23,9 @@ export default function PaginaMaisVendidos() {
         <span className="titulo">Mais vendidos</span>
       </div>
       <div className="corpo">
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : itens.length === 0 ? (
           <div className="miolo-vazio">

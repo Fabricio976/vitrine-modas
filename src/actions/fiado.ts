@@ -28,7 +28,7 @@ export async function listarDevedores(): Promise<Devedor[]> {
 
   if (error) {
     console.error('listarDevedores:', error.message)
-    return []
+    throw new Error('Não foi possível carregar quem está devendo.')
   }
 
   const hoje = Date.now()
@@ -75,8 +75,14 @@ export async function extratoDoCliente(clienteId: string): Promise<LancamentoFia
       .eq('cliente_id', clienteId),
   ])
 
-  if (compras.error) console.error('extratoDoCliente/compras:', compras.error.message)
-  if (pagamentos.error) console.error('extratoDoCliente/pagamentos:', pagamentos.error.message)
+  if (compras.error) {
+    console.error('extratoDoCliente/compras:', compras.error.message)
+    throw new Error('Não foi possível carregar o extrato do cliente.')
+  }
+  if (pagamentos.error) {
+    console.error('extratoDoCliente/pagamentos:', pagamentos.error.message)
+    throw new Error('Não foi possível carregar o extrato do cliente.')
+  }
 
   type CompraBruta = {
     valor: number

@@ -8,6 +8,7 @@ import { estoqueBaixo, estoqueParado, type ItemParado } from '@/actions/relatori
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 function rotuloAcabando(item: ItemParado): { texto: string; classe: string } {
   if (item.saldo === 0) return { texto: 'esgotado', classe: 'perigo' }
@@ -21,9 +22,10 @@ function rotuloParado(item: ItemParado): string {
 
 export default function PaginaRepor() {
   const router = useRouter()
-  const { data: baixo = [], isLoading: l1 } = useSWR(chaves.reporBaixo(), estoqueBaixo)
-  const { data: parado = [], isLoading: l2 } = useSWR(chaves.reporParado(), estoqueParado)
+  const { data: baixo = [], isLoading: l1, error: e1 } = useSWR(chaves.reporBaixo(), estoqueBaixo)
+  const { data: parado = [], isLoading: l2, error: e2 } = useSWR(chaves.reporParado(), estoqueParado)
   const carregando = l1 || l2
+  const erroCarregamento = e1 ?? e2
 
   return (
     <div className="tela-app">
@@ -34,7 +36,9 @@ export default function PaginaRepor() {
         <span className="titulo">O que repor</span>
       </div>
       <div className="corpo">
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : (
           <>

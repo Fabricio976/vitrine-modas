@@ -10,11 +10,12 @@ import { listarEstoque, distribuirTamanhos, type LinhaEstoque } from '@/actions/
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 export default function PaginaPendentes() {
   const router = useRouter()
   
-  const { data: pendentes = [], isLoading: carregando } = useSWR(
+  const { data: pendentes = [], isLoading: carregando, error: erroCarregamento } = useSWR(
     chaves.estoquePendentes(),
     async () => {
       const lista = await listarEstoque({ incluirZerados: false })
@@ -31,7 +32,9 @@ export default function PaginaPendentes() {
         <span className="titulo">Tamanhos pendentes</span>
       </div>
       <div className="corpo">
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : pendentes.length === 0 ? (
           <div className="miolo-vazio">

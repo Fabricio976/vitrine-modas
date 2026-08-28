@@ -49,3 +49,6 @@ next-env.d.ts
 /.wrangler/
 .dev.vars
 cloudflare-env.d.ts
+
+# git worktrees isolados (superpowers:using-git-worktrees)
+/.worktrees/

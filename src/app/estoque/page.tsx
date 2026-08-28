@@ -8,6 +8,7 @@ import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 import Link from 'next/link'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita } from '@/components/Icones'
 import { normalizar } from '@/lib/texto'
 import { calcularPrecoVenda, type Arredondamento } from '@/lib/preco'
@@ -27,11 +28,12 @@ function chipClasse(saldo: number): string {
 type Passo = { nome: 'lista' } | { nome: 'ajustar'; item: LinhaEstoque } | { nome: 'lancar' }
 
 export default function PaginaEstoque() {
-  const { data: itens = [], isLoading: carregandoItens } = useSWR(chaves.estoqueLista(), () => listarEstoque({ incluirZerados: true }))
-  const { data: marcas = [] } = useSWR(chaves.catalogoMarcas(), listarMarcas)
-  const { data: tipos = [] } = useSWR(chaves.catalogoTipos(), listarTipos)
-  const { data: configuracoes = { margemPadrao: 120, arredondamento: 'centavo_90' as const } } = useSWR(chaves.catalogoConfig(), lerConfiguracoes)
+  const { data: itens = [], isLoading: carregandoItens, error: erroItens } = useSWR(chaves.estoqueLista(), () => listarEstoque({ incluirZerados: true }))
+  const { data: marcas = [], error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
+  const { data: tipos = [], error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
+  const { data: configuracoes = { margemPadrao: 120, arredondamento: 'centavo_90' as const }, error: erroConfig } = useSWR(chaves.catalogoConfig(), lerConfiguracoes)
   const carregando = carregandoItens
+  const erroCarregamento = erroItens ?? erroMarcas ?? erroTipos ?? erroConfig
   const [passo, setPasso] = useState<Passo>({ nome: 'lista' })
   const [busca, setBusca] = useState('')
   const [marcasRecolhidas, setMarcasRecolhidas] = useState<Set<string>>(new Set())
@@ -74,6 +76,16 @@ export default function PaginaEstoque() {
     }
     return [...porMarca.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
   }, [filtrados])
+
+  if (erroCarregamento) {
+    return (
+      <div className="tela-app">
+        <div className="corpo" style={{ justifyContent: 'center' }}>
+          <AvisoErro mensagem={erroCarregamento.message} />
+        </div>
+      </div>
+    )
+  }
 
   if (carregando) {
     return (

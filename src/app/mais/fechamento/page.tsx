@@ -10,14 +10,16 @@ import { resumoDoMes, receitaPorMarca } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 export default function PaginaFechamento() {
   const router = useRouter()
   const mesIso = inicioDoMesNaLoja()
-  
-  const { data: resumo, isLoading: l1 } = useSWR(chaves.painelResumo(mesIso), () => resumoDoMes(mesIso))
-  const { data: porMarca = [], isLoading: l2 } = useSWR(chaves.painelPorMarca(mesIso), () => receitaPorMarca(mesIso))
+
+  const { data: resumo, isLoading: l1, error: e1 } = useSWR(chaves.painelResumo(mesIso), () => resumoDoMes(mesIso))
+  const { data: porMarca = [], isLoading: l2, error: e2 } = useSWR(chaves.painelPorMarca(mesIso), () => receitaPorMarca(mesIso))
   const carregando = l1 || l2
+  const erroCarregamento = e1 ?? e2
 
   const receitaBruta = resumo?.receitaBruta ?? 0
   const percentualLucro = receitaBruta > 0 ? Math.round(((resumo?.lucroApurado ?? 0) / receitaBruta) * 100) : 0
@@ -31,7 +33,9 @@ export default function PaginaFechamento() {
         <span className="titulo">{rotuloMes(mesIso, true)}</span>
       </div>
       <div className="corpo">
-        {carregando || !resumo ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando || !resumo ? (
           <Carregando />
         ) : (
           <>

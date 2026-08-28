@@ -31,7 +31,10 @@ export async function listarVendasDoDia(): Promise<VendaDoDia[]> {
     .gte('criado_em', inicioDoDiaNaLoja())
     .order('criado_em', { ascending: false })
 
-  if (error) console.error('listarVendasDoDia:', error.message)
+  if (error) {
+    console.error('listarVendasDoDia:', error.message)
+    throw new Error('Não foi possível carregar as vendas de hoje.')
+  }
 
   type Bruto = {
     id: string; criado_em: string; total_liquido: number; desconto_total: number
@@ -73,7 +76,10 @@ export async function listarVendasDoMes(mesIso?: string): Promise<VendaDoMes[]> 
     .lt('criado_em', fim)
     .order('criado_em', { ascending: false })
 
-  if (error) console.error('listarVendasDoMes:', error.message)
+  if (error) {
+    console.error('listarVendasDoMes:', error.message)
+    throw new Error('Não foi possível carregar as vendas do mês.')
+  }
 
   type Bruto = {
     id: string; criado_em: string; total_liquido: number; desconto_total: number

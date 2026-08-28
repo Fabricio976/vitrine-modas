@@ -7,6 +7,7 @@ import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import { useRouter } from 'next/navigation'
 import { IconeDocumento, IconeCheck, IconeSetaEsquerda } from '@/components/Icones'
+import { AvisoErro } from '@/components/AvisoErro'
 import { normalizar } from '@/lib/texto'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
@@ -55,8 +56,9 @@ export default function PaginaNota() {
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
-  const { data: swrMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
-  const { data: swrTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
+  const { data: swrMarcas, error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
+  const { data: swrTipos, error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
+  const erroCarregamentoCatalogo = erroMarcas ?? erroTipos
 
   const marcas = useMemo(() => mesclar(swrMarcas ?? [], marcasNovas), [swrMarcas, marcasNovas])
   const tipos = useMemo(() => mesclar(swrTipos ?? [], tiposNovos), [swrTipos, tiposNovos])
@@ -269,6 +271,10 @@ export default function PaginaNota() {
             </div>
             <div style={{ fontSize: 13.5, marginTop: 3 }}>Pode mandar mais de uma de uma vez</div>
           </label>
+
+          {erroCarregamentoCatalogo && (
+            <AvisoErro mensagem={`${erroCarregamentoCatalogo.message} Marcas e tipos de peça podem não aparecer ao conferir a nota.`} />
+          )}
 
           {arquivos.length > 0 && (
             <div className="cartao lista">

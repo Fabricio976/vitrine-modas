@@ -32,7 +32,10 @@ export async function listarEstoque(
   if (filtro.tamanho) query = query.eq('tamanho', filtro.tamanho)
 
   const { data, error } = await query
-  if (error) console.error('listarEstoque:', error.message)
+  if (error) {
+    console.error('listarEstoque:', error.message)
+    throw new Error('Não foi possível carregar o estoque.')
+  }
 
   type Bruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
@@ -165,11 +168,20 @@ export async function lerConfiguracoes(): Promise<{
   arredondamento: Arredondamento
 }> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('configuracoes').select('margem_padrao, arredondamento').single()
 
+  if (error) {
+    console.error('lerConfiguracoes:', error.message)
+    throw new Error('Não foi possível carregar as configurações.')
+  }
+  if (!data) {
+    console.error('lerConfiguracoes: single() sem erro devolveu data nulo')
+    throw new Error('Não foi possível carregar as configurações.')
+  }
+
   return {
-    margemPadrao: Number(data?.margem_padrao ?? 120),
-    arredondamento: (data?.arredondamento ?? 'centavo_90') as Arredondamento,
+    margemPadrao: Number(data.margem_padrao),
+    arredondamento: data.arredondamento as Arredondamento,
   }
 }

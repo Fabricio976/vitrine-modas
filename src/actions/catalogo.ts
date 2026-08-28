@@ -9,13 +9,21 @@ export type TipoPeca = { id: string; nome: string }
 
 export async function listarMarcas(): Promise<Marca[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase.from('marcas').select('id, nome').order('nome')
+  const { data, error } = await supabase.from('marcas').select('id, nome').order('nome')
+  if (error) {
+    console.error('listarMarcas:', error.message)
+    throw new Error('Não foi possível carregar as marcas.')
+  }
   return data ?? []
 }
 
 export async function listarTipos(): Promise<TipoPeca[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase.from('tipos_peca').select('id, nome').order('nome')
+  const { data, error } = await supabase.from('tipos_peca').select('id, nome').order('nome')
+  if (error) {
+    console.error('listarTipos:', error.message)
+    throw new Error('Não foi possível carregar os tipos de peça.')
+  }
   return data ?? []
 }
 
@@ -33,7 +41,12 @@ export async function criarMarca(
   const limpo = nome.trim()
   if (limpo.length < 2) return { erro: 'Informe o nome da marca.' }
 
-  const existentes = await listarMarcas()
+  let existentes: Marca[]
+  try {
+    existentes = await listarMarcas()
+  } catch {
+    return { erro: 'Não foi possível verificar marcas existentes.' }
+  }
 
   if (!confirmado) {
     const parecida = sugerirParecido(limpo, existentes, (m) => m.nome)
