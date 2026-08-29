@@ -121,6 +121,64 @@ export async function ajustarSaldo(
 }
 
 /**
+ * Corrige o cadastro da peça (marca, tipo, tamanho, preço) sem mexer no
+ * saldo — RPC `security definer` (`editar_item_estoque`). Se a nova
+ * combinação colidir com outra peça já existente, o índice único de
+ * `itens_estoque` bloqueia com unique_violation (23505) em vez de mesclar
+ * silenciosamente; aqui só traduzimos isso para uma mensagem clara.
+ */
+export async function editarItemEstoque(input: {
+  itemId: string
+  marcaId: string
+  tipoId: string
+  tamanho: string | null
+  preco: number
+}): Promise<{ erro?: string }> {
+  if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
+
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('editar_item_estoque', {
+    p_item_id: input.itemId,
+    p_marca_id: input.marcaId,
+    p_tipo_id: input.tipoId,
+    p_tamanho: input.tamanho,
+    p_preco: input.preco,
+  })
+
+  if (error?.code === '23505') {
+    return { erro: 'Já existe uma peça cadastrada com essa marca, tipo, tamanho e preço.' }
+  }
+  if (error) {
+    console.error('editarItemEstoque:', error.message)
+    return { erro: 'Não foi possível salvar as alterações.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
+ * Exclui a peça do cadastro (soft delete via RPC `excluir_item_estoque`):
+ * zera o saldo registrando um ajuste no histórico e marca `ativo = false`.
+ * Funciona mesmo com saldo > 0 — é para consertar um cadastro errado, não
+ * só para peça já zerada.
+ */
+export async function excluirItemEstoque(itemId: string): Promise<{ erro?: string }> {
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('excluir_item_estoque', { p_item_id: itemId })
+
+  if (error) {
+    console.error('excluirItemEstoque:', error.message)
+    return { erro: 'Não foi possível excluir a peça.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
  * Distribui uma linha de "grade sortida" (tamanho pendente) em tamanhos reais.
  *
  * Uma única RPC (`distribuir_tamanhos`), uma única transação: ou toda peça

@@ -42,7 +42,7 @@ export default function PaginaFechamento() {
             <div className="heroi">
               <span className="rot">Receita do mês</span>
               <span className="cifra">R$ {formatarReal(resumo.receitaLiquida)}</span>
-              <div className="total" style={{ marginTop: 11 }}>
+              <div className="total mt-[11px]">
                 <span className="rotulo">Peças vendidas</span>
                 <span className="num">{resumo.pecas}</span>
               </div>
@@ -56,7 +56,7 @@ export default function PaginaFechamento() {
 
             <div className="cartao gcomp">
               <h4>Lucro apurado</h4>
-              <div className="cifra" style={{ fontSize: 30, display: 'block', marginBottom: 14 }}>
+              <div className="cifra text-[30px] block mb-[14px]">
                 R$ {formatarReal(resumo.lucroApurado)}
               </div>
               <div className="trilho">
@@ -64,19 +64,19 @@ export default function PaginaFechamento() {
               </div>
               <div className="glegenda">
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--dado)' }} />
+                  <span className="amostra bg-dado" />
                   Lucro R$ {formatarReal(resumo.lucroApurado)}
                 </span>
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--trilho)' }} />
+                  <span className="amostra bg-trilho" />
                   Custo R$ {formatarReal(resumo.custoConhecido)}
                 </span>
               </div>
               {resumo.pecasSemCusto > 0 && (
-                <div className="aviso atencao" style={{ marginTop: 13, padding: 12 }}>
+                <div className="aviso atencao mt-[13px] p-3">
                   <span className="icone">!</span>
                   <span>
-                    <strong style={{ display: 'inline' }}>{resumo.pecasSemCusto} peças sem custo</strong>. São as roupas
+                    <strong className="inline">{resumo.pecasSemCusto} peças sem custo</strong>. São as roupas
                     antigas, da contagem inicial. O lucro delas não entra — a receita continua exata.
                   </span>
                 </div>

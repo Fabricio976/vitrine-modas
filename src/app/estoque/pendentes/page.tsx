@@ -107,10 +107,10 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
 
   return (
     <div className="cartao">
-      <div style={{ fontWeight: 700, fontSize: 15.5 }}>
+      <div className="font-bold text-[15.5px]">
         {item.tipo} {item.marca} · R$ {formatarReal(item.preco)}
       </div>
-      <div style={{ fontSize: 12.5, color: 'var(--txt3)', margin: '3px 0 13px' }}>
+      <div className="text-[12.5px] text-txt3 mx-0 mt-[3px] mb-[13px]">
         {item.saldo} peça{item.saldo === 1 ? '' : 's'} sem tamanho definido
       </div>
       <div className="quadra">
@@ -120,8 +120,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
           return (
             <div
               key={t}
-              className={`opcao centro${qtd > 0 ? ' escolhida' : ''}`}
-              style={{ flexDirection: 'column', gap: 6, padding: '10px 6px' }}
+              className={`opcao centro${qtd > 0 ? ' escolhida' : ''} flex-col gap-1.5 px-1.5 py-2.5`}
             >
               <button
                 type="button"
@@ -134,7 +133,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
               >
                 {t}
               </button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-label={`Tirar uma peça ${t}`}
@@ -147,7 +146,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
                 >
                   −
                 </button>
-                <span style={{ minWidth: 14, textAlign: 'center', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                <span className="min-w-[14px] text-center text-[13px] tabular-nums">
                   {qtd}
                 </span>
                 <button
@@ -167,7 +166,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
           )
         })}
       </div>
-      <div className="total" style={{ margin: '13px 0' }}>
+      <div className="total my-[13px]">
         <span className="rotulo">Distribuídas</span>
         <span className="num" style={{ color: distribuido > item.saldo ? 'var(--erro)' : undefined }}>
           {distribuido} de {item.saldo}

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
-import { IconeCheck, IconeSetaEsquerda, IconeLixeira, IconeLupa } from '@/components/Icones'
+import { IconeCheck, IconeSetaEsquerda, IconeLixeira, IconeLupa, IconeCodigoBarras } from '@/components/Icones'
+import { LeitorCodigo } from '@/components/LeitorCodigo'
+import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { ordenarTamanhos } from '@/lib/tamanhos'
 import { normalizar } from '@/lib/texto'
 import { validarRateio, type Pagamento, type FormaPagamento } from '@/lib/pagamentos'
@@ -37,6 +39,8 @@ type Passo =
   | { nome: 'escolherCliente' }
   | { nome: 'confirmado'; total: number; formas: string[] }
   | { nome: 'pecaAvulsa' }
+  | { nome: 'bipando' }
+  | { nome: 'confirmarBipe'; linha: LinhaCatalogo }
 
 const FORMAS: { valor: FormaPagamento; rotulo: string }[] = [
   { valor: 'pix', rotulo: 'Pix' },
@@ -57,6 +61,7 @@ export function TelaVender() {
   const [buscaPeca, setBuscaPeca] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [codigoPendente, setCodigoPendente] = useState<string | null>(null)
 
   useEffect(() => {
     let vivo = true
@@ -112,6 +117,10 @@ export function TelaVender() {
       case 'pecaAvulsa':
         setPasso({ nome: 'marca' })
         return true
+      case 'bipando':
+      case 'confirmarBipe':
+        setPasso({ nome: 'marca' })
+        return true
       default:
         return false
     }
@@ -138,7 +147,31 @@ export function TelaVender() {
     return catalogo.filter((i) => i.marca === marca && i.tamanho === tamanho && i.saldo > 0)
   }
 
+  async function aoLerCodigo(codigo: string) {
+    const linha = await resolverCodigo(codigo)
+
+    if (linha) {
+      // Nunca soma direto: a peca aparece e a pessoa confirma. E isso que faz
+      // um vinculo errado aparecer na proxima bipada em vez de sumir na venda.
+      setCodigoPendente(null)
+      setPasso({ nome: 'confirmarBipe', linha })
+      return
+    }
+
+    // Codigo novo nao e erro e nao trava nada: cai na busca de sempre
+    // carregando o codigo, e o vinculo nasce quando a peca for confirmada.
+    setCodigoPendente(codigo)
+    setPasso({ nome: 'marca' })
+  }
+
   function adicionarAoCarrinho(linha: LinhaCatalogo) {
+    if (codigoPendente) {
+      // Efeito, nao passo: confirmar a peca confirma a venda E ensina o codigo,
+      // no mesmo toque. Quem esta no balcao nao é perguntado nada.
+      void aprenderVinculo(codigoPendente, linha.id)
+      setCodigoPendente(null)
+    }
+
     setCarrinho((atual) => {
       const existente = atual.find((i) => i.itemId === linha.id)
       if (existente) {
@@ -210,6 +243,7 @@ export function TelaVender() {
     setDescontoReais(0)
     setPagamentos([])
     setErro(null)
+    setCodigoPendente(null)
     setPasso({ nome: 'marca' })
     // refaz o retrato: a venda ja baixou o saldo local, mas atualizar de novo
     // pega qualquer coisa que tenha mudado enquanto vendia.
@@ -223,7 +257,7 @@ export function TelaVender() {
   if (carregando) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <Carregando />
         </div>
       </div>
@@ -235,12 +269,12 @@ export function TelaVender() {
     return (
       <div className="tela-app">
         <div className="topo">
-          <div style={{ width: 27, height: 27, borderRadius: 8, overflow: 'hidden' }}>
-            <Image src="/logo.png" alt="" width={27} height={27} style={{ objectFit: 'cover' }} />
+          <div className="w-[27px] h-[27px] rounded-lg overflow-hidden">
+            <Image src="/logo.png" alt="" width={27} height={27} className="object-cover" />
           </div>
           <span className="titulo">Vender</span>
         </div>
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <div className="miolo-vazio">
             <span className="glifo">
               <IconeCheck />
@@ -263,13 +297,49 @@ export function TelaVender() {
     return <TelaPecaAvulsa onVoltar={() => setPasso({ nome: 'marca' })} onAdicionada={adicionarAoCarrinho} />
   }
 
+  // ===================== leitor de código de barras =====================
+  if (passo.nome === 'bipando') {
+    return <LeitorCodigo onLido={aoLerCodigo} onFechar={() => setPasso({ nome: 'marca' })} />
+  }
+
+  if (passo.nome === 'confirmarBipe') {
+    const { linha } = passo
+    return (
+      <div className="tela-app">
+        <div className="topo">
+          <button className="voltar" onClick={() => setPasso({ nome: 'bipando' })}>
+            <IconeSetaEsquerda width={20} height={20} />
+          </button>
+          <span className="titulo">É esta peça?</span>
+        </div>
+        <div className="corpo justify-center">
+          <div className="miolo-vazio">
+            <div className="destaque">
+              {linha.marca} · {linha.tipo}{linha.tamanho ? ` · ${linha.tamanho}` : ''}
+            </div>
+            <div>R$ {formatarReal(linha.preco)} · {linha.saldo} em estoque</div>
+          </div>
+          <button className="botao" onClick={() => adicionarAoCarrinho(linha)}>
+            Sim, adicionar
+          </button>
+          <button className="botao vazado" onClick={() => setPasso({ nome: 'bipando' })}>
+            Não, bipar de novo
+          </button>
+          <button className="voltar self-center" onClick={() => setPasso({ nome: 'marca' })}>
+            Buscar na lista
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   // ===================== B1 — marca =====================
   if (passo.nome === 'marca') {
     return (
       <div className="tela-app">
         <div className="topo">
-          <div style={{ width: 27, height: 27, borderRadius: 8, overflow: 'hidden' }}>
-            <Image src="/logo.png" alt="" width={27} height={27} style={{ objectFit: 'cover' }} />
+          <div className="w-[27px] h-[27px] rounded-lg overflow-hidden">
+            <Image src="/logo.png" alt="" width={27} height={27} className="object-cover" />
           </div>
           <span className="titulo">Vender</span>
           <span className="direita">
@@ -278,6 +348,12 @@ export function TelaVender() {
         </div>
         <div className="corpo comdoca">
           <div className="passo">Toque 1 — qual marca?</div>
+          {codigoPendente && (
+            <p className="aviso ouro">
+              <span className="icone">i</span>
+              <span>Código novo. Escolha a peça e eu memorizo para a próxima.</span>
+            </p>
+          )}
           {marcasDisponiveis.length === 0 ? (
             <div className="aviso atencao">
               <span className="icone">!</span>
@@ -297,8 +373,15 @@ export function TelaVender() {
               Ver carrinho ({carrinho.length})
             </button>
           )}
-          <button className="botao vazado" onClick={() => setPasso({ nome: 'pecaAvulsa' })}>
-            + Peça sem cadastro
+        </div>
+        <div className="ancora-flutuante">
+          <button
+            type="button"
+            className="botao-flutuante"
+            aria-label="Ler código da etiqueta"
+            onClick={() => setPasso({ nome: 'bipando' })}
+          >
+            <IconeCodigoBarras width={24} height={24} />
           </button>
         </div>
         <Doca />
@@ -367,17 +450,15 @@ export function TelaVender() {
         <div className="corpo comdoca">
           <div className="passo">Toque 3 — qual peça?</div>
           {todasAsPecas.length > 6 && (
-            <div className="campo" style={{ position: 'relative' }}>
+            <div className="campo relative">
               <input
-                className="entrada"
-                style={{ paddingLeft: 40 }}
+                className="entrada pl-10"
                 placeholder="Buscar peça"
                 value={buscaPeca}
                 onChange={(e) => setBuscaPeca(e.target.value)}
               />
               <span
-                className="glifo"
-                style={{ position: 'absolute', left: 13, top: 12, width: 17, height: 17, color: 'var(--txt3)' }}
+                className="glifo absolute left-[13px] top-1/2 -translate-y-1/2 w-[17px] h-[17px] text-txt3"
               >
                 <IconeLupa width={17} height={17} />
               </span>
@@ -443,15 +524,7 @@ export function TelaVender() {
                   <button
                     aria-label="Tirar do carrinho"
                     onClick={() => removerDoCarrinho(item.itemId)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--txt3)',
-                      cursor: 'pointer',
-                      padding: 4,
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
+                    className="bg-transparent border-none text-txt3 cursor-pointer p-1 flex items-center"
                   >
                     <IconeLixeira width={17} height={17} />
                   </button>
@@ -501,12 +574,12 @@ export function TelaVender() {
               <span className="num">R$ {formatarReal(subtotal)}</span>
             </div>
             {descontoReais > 0 && (
-              <div className="total desconto" style={{ marginTop: 4 }}>
+              <div className="total desconto mt-1">
                 <span>Desconto</span>
                 <span className="num">− R$ {formatarReal(descontoReais)}</span>
               </div>
             )}
-            <div className="total grande" style={{ marginTop: 8 }}>
+            <div className="total grande mt-2">
               <span className="rotulo">Total</span>
               <span className="num">R$ {formatarReal(totalLiquido)}</span>
             </div>
@@ -651,7 +724,7 @@ export function TelaVender() {
               <IconeCheck />
             </span>
             <span>
-              Fecha certo: <strong style={{ display: 'inline' }}>R$ {formatarReal(pago)}</strong>.
+              Fechado: <strong className="inline">R$ {formatarReal(pago)}</strong>
             </span>
           </div>
         )}
@@ -732,7 +805,7 @@ function NovoClienteInline({
       <button className="botao vazado" disabled={enviando || nome.trim().length < 2} onClick={cadastrar}>
         {enviando ? 'Cadastrando…' : '+ Cadastrar e continuar'}
       </button>
-      <p style={{ fontSize: 12, color: 'var(--txt3)', margin: 0 }}>Precisa de internet para cadastrar uma pessoa nova.</p>
+      <p className="text-xs text-txt3 m-0">Precisa de internet para cadastrar uma pessoa nova.</p>
     </>
   )
 }

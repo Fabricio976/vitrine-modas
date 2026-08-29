@@ -5,10 +5,7 @@ import { criarClienteBrowser } from '@/lib/supabase/client'
 
 /**
  * Deliberadamente não reconfere a sessão a cada vez que o app volta a ficar
- * visível: isso já foi tentado e expulsava o funcionário por qualquer soneca
- * de rede no instante exato de trocar de app no celular. O SDK do Supabase
- * já tenta o refresh sozinho em segundo plano e só avisa via SIGNED_OUT
- * quando realmente não há mais volta.
+ * visível. O SDK do Supabase já tenta o refresh sozinho em segundo plano e só avisa via SIGNED_OUT quando realmente não há mais volta.
  */
 export function GuardaSessao() {
   useEffect(() => {

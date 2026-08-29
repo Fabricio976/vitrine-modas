@@ -106,3 +106,11 @@ export function IconeLixeira(props: SVGProps<SVGSVGElement>) {
     </Base>
   )
 }
+
+export function IconeCodigoBarras(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Base {...props}>
+      <path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14" />
+    </Base>
+  )
+}

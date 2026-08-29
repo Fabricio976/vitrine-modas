@@ -45,7 +45,7 @@ export default function PaginaDuplicados() {
         <div className="aviso atencao">
           <span className="icone">!</span>
           <span>
-            Use quando um cadastro escapou duplicado. Juntar é <strong style={{ display: 'inline' }}>definitivo</strong> —
+            Use quando um cadastro escapou duplicado. Juntar é <strong className="inline">definitivo</strong> —
             confira antes.
           </span>
         </div>
@@ -99,7 +99,7 @@ function Fundir({
   }
 
   return (
-    <div className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="cartao flex flex-col gap-2.5">
       <h4>{titulo}</h4>
 
       <div className="dupla">
@@ -148,17 +148,17 @@ function Fundir({
       )}
 
       {confirmando && (
-        <div className="aviso erro" style={{ flexDirection: 'column', gap: 9 }}>
+        <div className="aviso erro flex-col gap-[9px]">
           <span>
-            Todo o estoque de <strong style={{ display: 'inline' }}>{nomeOrigem}</strong> passa para{' '}
-            <strong style={{ display: 'inline' }}>{nomeDestino}</strong>, e <strong style={{ display: 'inline' }}>{nomeOrigem}</strong>{' '}
+            Todo o estoque de <strong className="inline">{nomeOrigem}</strong> passa para{' '}
+            <strong className="inline">{nomeDestino}</strong>, e <strong className="inline">{nomeOrigem}</strong>{' '}
             deixa de existir. Isso não tem desfazer.
           </span>
-          <div style={{ display: 'flex', gap: 9 }}>
-            <button className="botao menor" style={{ flex: 1 }} disabled={enviando} onClick={executar}>
+          <div className="flex gap-[9px]">
+            <button className="botao menor flex-1" disabled={enviando} onClick={executar}>
               {enviando ? 'Fundindo…' : 'Confirmar fusão'}
             </button>
-            <button className="botao vazado menor" style={{ flex: 1 }} disabled={enviando} onClick={() => setConfirmando(false)}>
+            <button className="botao vazado menor flex-1" disabled={enviando} onClick={() => setConfirmando(false)}>
               Cancelar
             </button>
           </div>

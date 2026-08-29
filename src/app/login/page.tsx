@@ -25,17 +25,12 @@ export default function PaginaLogin() {
 
   return (
     <div className="tela-app">
-      <div className="corpo" style={{ justifyContent: 'center', gap: 22, padding: '26px 22px' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+      <div className="corpo justify-center gap-[22px] px-[22px] py-[26px]">
+        <div className="flex justify-center mb-1.5">
           <div
-            style={{
-              width: 104,
-              borderRadius: 18,
-              overflow: 'hidden',
-              boxShadow: '0 8px 26px -8px rgba(0,0,0,.8)',
-            }}
+            className="w-26 rounded-[18px] overflow-hidden shadow-[0_8px_26px_-8px_rgba(0,0,0,0.8)]"
           >
-            <Image src="/logo.png" alt="Vitrine Modas" width={363} height={413} style={{ width: '100%', height: 'auto', display: 'block' }} priority />
+            <Image src="/logo.png" alt="Vitrine Modas" width={363} height={413} className="w-full h-auto block" priority />
           </div>
         </div>
 
@@ -43,7 +38,7 @@ export default function PaginaLogin() {
           <AvisoSessaoExpirada escondido={Boolean(estado.erro)} />
         </Suspense>
 
-        <form action={acao} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <form action={acao} className="flex flex-col gap-[22px]">
           <div className="campo">
             <label htmlFor="email">E-mail</label>
             <input
@@ -81,7 +76,7 @@ export default function PaginaLogin() {
           </button>
         </form>
 
-        <p style={{ fontSize: 13, color: 'var(--txt3)', textAlign: 'center', margin: 0 }}>
+        <p className="text-[13px] text-txt3 text-center m-0">
           Esqueceu a senha? Fale com a dona da loja.
         </p>
       </div>

@@ -258,7 +258,7 @@ export default function PaginaNota() {
           <span className="titulo">Entrada por nota</span>
         </div>
         <div className="corpo">
-          <label className="solta" style={{ cursor: 'pointer', display: 'block' }}>
+          <label className="solta cursor-pointer block">
             <input
               type="file"
               accept="application/pdf,text/xml,application/xml,.pdf,.xml"
@@ -266,13 +266,13 @@ export default function PaginaNota() {
               hidden
               onChange={(e) => setArquivos(Array.from(e.target.files ?? []))}
             />
-            <span className="glifo" style={{ fontSize: 32, color: 'var(--txt3)', display: 'inline-flex' }}>
+            <span className="glifo text-[32px] text-txt3 inline-flex">
               <IconeDocumento width={32} height={32} />
             </span>
-            <div style={{ fontWeight: 700, color: 'var(--txt)', marginTop: 10, fontSize: 16.5 }}>
+            <div className="font-bold text-txt mt-2.5 text-[16.5px]">
               Anexar PDF ou XML das notas
             </div>
-            <div style={{ fontSize: 13.5, marginTop: 3 }}>Pode mandar mais de uma de uma vez</div>
+            <div className="text-[13.5px] mt-[3px]">Pode mandar mais de uma de uma vez</div>
           </label>
 
           {erroCarregamentoCatalogo && (
@@ -345,7 +345,7 @@ export default function PaginaNota() {
               <span>
                 <strong>Já conheço esta empresa</strong>
                 Nas notas anteriores dela você lançou como{' '}
-                <strong style={{ display: 'inline' }}>{analise.marcaNome}</strong>. Confere?
+                <strong className="inline">{analise.marcaNome}</strong>. Confere?
               </span>
             </div>
           ) : origem === 'catalogo' || origem === 'email' ? (
@@ -394,21 +394,19 @@ export default function PaginaNota() {
 
           {sugestaoMarca && (
             <div className="cartao ouro">
-              <div style={{ fontSize: 14.5, color: 'var(--ouro-claro)', fontWeight: 500 }}>
-                Você quis dizer <strong style={{ display: 'inline' }}>{sugestaoMarca.nome}</strong>?
+              <div className="text-[14.5px] text-ouro-claro font-medium">
+                Você quis dizer <strong className="inline">{sugestaoMarca.nome}</strong>?
               </div>
-              <div style={{ display: 'flex', gap: 9, marginTop: 13 }}>
+              <div className="flex gap-[9px] mt-[13px]">
                 <button
-                  className="botao menor"
-                  style={{ flex: 1 }}
+                  className="botao menor flex-1"
                   disabled={enviando}
                   onClick={() => tentarResolverMarca({ sugestaoEscolhida: sugestaoMarca })}
                 >
                   Sim, é essa
                 </button>
                 <button
-                  className="botao vazado menor"
-                  style={{ flex: 1 }}
+                  className="botao vazado menor flex-1"
                   disabled={enviando}
                   onClick={() => tentarResolverMarca({ forcarNovaMarca: true })}
                 >
@@ -481,17 +479,16 @@ export default function PaginaNota() {
           </div>
         )}
 
-        <div className="cartao" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div className="cartao flex justify-between items-center gap-2.5">
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16.5 }}>{marcaTexto}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--txt3)', marginTop: 2 }}>
+            <div className="font-bold text-[16.5px]">{marcaTexto}</div>
+            <div className="text-[12.5px] text-txt3 mt-0.5">
               {linhas.length} linha{linhas.length === 1 ? '' : 's'} · {totalPecas} peça{totalPecas === 1 ? '' : 's'} · R${' '}
               {formatarReal(totalCusto)}
             </div>
           </div>
           <button
-            className="chip ok"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+            className="chip ok inline-flex items-center gap-1 cursor-pointer"
             onClick={() => setMarcaConfirmada(false)}
             title="Trocar a marca desta nota"
           >
@@ -501,10 +498,10 @@ export default function PaginaNota() {
 
         <div className="passo">Viraram {linhas.length} linha{linhas.length === 1 ? '' : 's'} de estoque</div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="flex flex-col gap-2.5">
           {linhas.map((l) => (
-            <div className="cartao" key={l.chave} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 12, color: 'var(--txt3)' }}>{l.origens.join(' · ')}</div>
+            <div className="cartao flex flex-col gap-2" key={l.chave}>
+              <div className="text-xs text-txt3">{l.origens.join(' · ')}</div>
 
               {l.tipoEraDesconhecido && (
                 <div className="campo">
@@ -528,12 +525,11 @@ export default function PaginaNota() {
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.7fr 1fr', gap: 8 }}>
+              <div className="grid grid-cols-[1fr_0.7fr_1fr] gap-2">
                 <div className="campo">
                   <label>Tamanho</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     value={l.tamanho ?? ''}
                     onChange={(e) => atualizarLinha(l.chave, 'tamanho', e.target.value.toUpperCase() || null)}
                     placeholder="sem tam."
@@ -542,8 +538,7 @@ export default function PaginaNota() {
                 <div className="campo">
                   <label>Peças</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     type="number"
                     min={1}
                     step={1}
@@ -554,8 +549,7 @@ export default function PaginaNota() {
                 <div className="campo">
                   <label>Preço venda</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     type="number"
                     min={0}
                     step="0.01"
@@ -573,7 +567,7 @@ export default function PaginaNota() {
             <span className="icone">!</span>
             <span>
               O custo somado não bate com o total da nota — diferença de{' '}
-              <strong style={{ display: 'inline' }}>R$ {formatarReal(divergencia)}</strong>. Confira as quantidades.
+              <strong className="inline">R$ {formatarReal(divergencia)}</strong>. Confira as quantidades.
             </span>
           </div>
         )}

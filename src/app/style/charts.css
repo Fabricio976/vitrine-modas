@@ -1,0 +1,178 @@
+@layer components {
+
+/* ============================ GRÁFICOS ============================ */
+.gtitulo {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--txt3);
+  margin-bottom: 15px;
+}
+.gbarras {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 92px;
+  border-bottom: 1px solid var(--grade);
+}
+.gbarras .col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+}
+.gbarras .barra {
+  width: 100%;
+  height: var(--h, 4%);
+  background: var(--dado);
+  border-radius: 4px 4px 0 0;
+  display: block;
+  position: relative;
+}
+.gbarras .col.zero .barra {
+  height: 3px;
+  background: var(--trilho);
+  border-radius: 2px;
+}
+.gbarras .pico {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--txt2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gbarras.empilha .barra {
+  background: var(--trilho);
+}
+.gbarras.empilha .parte {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--p, 40%);
+  background: var(--dado);
+  display: block;
+  box-shadow: 0 -2px 0 var(--sup);
+}
+.geixo {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--txt3);
+  letter-spacing: 0.03em;
+}
+.geixo.seis span {
+  flex: 1;
+  text-align: center;
+}
+.glegenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 13px;
+  font-size: 11.5px;
+  color: var(--txt2);
+}
+.glegenda .chave {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.glegenda .amostra {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: block;
+}
+.gcomp .trilho {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--trilho);
+  overflow: hidden;
+  display: flex;
+}
+.gcomp .parte {
+  height: 100%;
+  background: var(--dado);
+  box-shadow: 2px 0 0 var(--sup);
+}
+.ghor {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.ghor .item {
+  display: grid;
+  grid-template-columns: 66px 1fr 46px;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+.ghor .rot {
+  color: var(--txt2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ghor .trilho {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--trilho);
+  display: block;
+  overflow: hidden;
+}
+.ghor .preenche {
+  height: 100%;
+  background: var(--dado);
+  border-radius: 999px;
+  display: block;
+}
+.ghor .val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--txt);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.bento {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.bento .peca {
+  background: var(--sup);
+  border: 1px solid var(--fio);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: var(--rel);
+}
+.bento .rot {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--txt3);
+  display: block;
+  margin-bottom: 6px;
+}
+.bento .cifra {
+  font-size: 22px;
+  display: block;
+}
+.bento .pe {
+  font-size: 11px;
+  color: var(--txt3);
+  margin-top: 4px;
+}
+
+}

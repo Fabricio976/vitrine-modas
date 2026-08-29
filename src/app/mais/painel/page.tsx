@@ -65,7 +65,7 @@ export default function PaginaPainel() {
   if (erroCarregamento) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <AvisoErro mensagem={erroCarregamento.message} />
         </div>
         <Doca />
@@ -76,7 +76,7 @@ export default function PaginaPainel() {
   if (carregando) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <Carregando />
         </div>
         <Doca />
@@ -212,11 +212,11 @@ export default function PaginaPainel() {
               </div>
               <div className="glegenda">
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--dado)' }} />
+                  <span className="amostra bg-dado" />
                   lucro
                 </span>
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--trilho)' }} />
+                  <span className="amostra bg-trilho" />
                   custo
                 </span>
               </div>
@@ -226,7 +226,7 @@ export default function PaginaPainel() {
               <div className="aviso atencao">
                 <span className="icone">!</span>
                 <span>
-                  <strong style={{ display: 'inline' }}>{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
+                  <strong className="inline">{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
                   outros: mesma venda, mais desconto dado.
                 </span>
               </div>

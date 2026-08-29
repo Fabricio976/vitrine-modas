@@ -1,0 +1,54 @@
+@layer components {
+
+/* ============================ CONTROLES ============================ */
+.botao {
+  background: linear-gradient(150deg, #e4ce9b 0%, #c09a57 46%, #a57f3e 100%);
+  color: #221b0c;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.005em;
+  text-align: center;
+  padding: 15px;
+  border-radius: 15px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset, 0 4px 14px -5px rgba(192, 154, 87, 0.55);
+  border: none;
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.botao.menor {
+  padding: 11px;
+  font-size: 13.5px;
+  border-radius: 12px;
+}
+.botao.vazado {
+  background: transparent;
+  color: var(--ouro);
+  border: 1px solid rgba(192, 154, 87, 0.42);
+  font-weight: 600;
+  box-shadow: none;
+}
+.botao.neutro {
+  background: var(--sup2);
+  color: var(--txt2);
+  border: 1px solid var(--fio);
+  font-weight: 600;
+  box-shadow: none;
+}
+.botao.erro {
+  background: transparent;
+  color: var(--erro);
+  border: 1px solid rgba(221, 90, 85, 0.4);
+  box-shadow: none;
+}
+
+}

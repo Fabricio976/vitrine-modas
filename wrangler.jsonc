@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
   "name": "vitrine-modas",
+  "account_id": "b6cda54aa75ffe6b5247524e37856155",
   "compatibility_date": "2026-08-24",
   "compatibility_flags": [
     // Enables Node.js APIs (Buffer, crypto, stream, process) inside the

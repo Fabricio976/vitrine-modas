@@ -1,0 +1,116 @@
+@layer components {
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.campo label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--txt3);
+}
+.entrada {
+  background: var(--sup);
+  border: 1px solid var(--fio);
+  border-radius: 13px;
+  padding: 13px 14px;
+  font-size: 15px;
+  color: var(--txt);
+  box-shadow: var(--rel);
+  width: 100%;
+  font-family: inherit;
+}
+.entrada::placeholder {
+  color: var(--txt3);
+}
+.entrada:focus {
+  outline: none;
+  border-color: var(--ouro);
+  box-shadow: 0 0 0 3px var(--ouro-veu);
+}
+.entrada.espelho {
+  background: var(--sup2);
+  border-style: dashed;
+  color: var(--ouro);
+}
+.dupla {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.quadra {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.dica {
+  margin: 11px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--txt3);
+}
+.dica strong {
+  color: var(--ouro);
+  font-weight: 700;
+}
+
+.opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opcoes.duas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.opcoes.tres {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.opcao {
+  background: var(--sup);
+  border: 1px solid var(--fio);
+  border-radius: 14px;
+  padding: 14px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 500;
+  font-size: 15px;
+  box-shadow: var(--rel);
+  cursor: pointer;
+  color: var(--txt);
+  text-align: left;
+  width: 100%;
+  text-decoration: none;
+}
+.opcao.centro {
+  justify-content: center;
+  text-align: center;
+  font-weight: 600;
+}
+.opcao.escolhida {
+  border-color: var(--ouro);
+  background: var(--ouro-veu);
+  color: var(--ouro-claro);
+  font-weight: 700;
+}
+.opcao.destaque {
+  border-color: rgba(192, 154, 87, 0.4);
+  color: var(--ouro-claro);
+  font-weight: 600;
+}
+.opcao.destaque .contagem {
+  color: var(--ouro);
+}
+.contagem {
+  font-size: 12.5px;
+  color: var(--txt3);
+  font-weight: 500;
+}
+
+}

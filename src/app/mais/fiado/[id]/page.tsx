@@ -50,7 +50,7 @@ export default function PaginaClienteFiado() {
   if (carregando) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <Carregando />
         </div>
       </div>
@@ -82,7 +82,7 @@ export default function PaginaClienteFiado() {
           </button>
           <span className="titulo">Sem dívida</span>
         </div>
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <div className="miolo-vazio">
             <div className="destaque">Esta pessoa não deve nada</div>
           </div>

@@ -15,16 +15,16 @@ export default function PaginaInstalar() {
         <span className="titulo">Instalar no iPhone</span>
       </div>
       <div className="corpo">
-        <p style={{ margin: 0, fontSize: 14.5, color: 'var(--txt2)' }}>
-          Precisa ser pelo <strong style={{ color: 'var(--txt)' }}>Safari</strong>. Pelo Chrome não funciona igual.
+        <p className="m-0 text-[14.5px] text-txt2">
+          Precisa ser pelo <strong className="text-txt">Safari</strong>. Pelo Chrome não funciona igual.
         </p>
 
         <div className="cartao">
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-            <div style={{ fontFamily: '"Bodoni Moda", Georgia, serif', fontSize: 26, color: 'var(--ouro)' }}>1</div>
+          <div className="flex gap-[14px] items-start">
+            <div className="font-serif text-2xl text-ouro">1</div>
             <div>
-              <div style={{ fontWeight: 700 }}>Toque em Compartilhar</div>
-              <div style={{ fontSize: 13.5, color: 'var(--txt3)' }}>
+              <div className="font-bold">Toque em Compartilhar</div>
+              <div className="text-[13.5px] text-txt3">
                 O quadradinho com a seta pra cima, na barra de baixo.
               </div>
             </div>
@@ -32,11 +32,11 @@ export default function PaginaInstalar() {
         </div>
 
         <div className="cartao">
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-            <div style={{ fontFamily: '"Bodoni Moda", Georgia, serif', fontSize: 26, color: 'var(--ouro)' }}>2</div>
+          <div className="flex gap-[14px] items-start">
+            <div className="font-serif text-2xl text-ouro">2</div>
             <div>
-              <div style={{ fontWeight: 700 }}>Adicionar à Tela de Início</div>
-              <div style={{ fontSize: 13.5, color: 'var(--txt3)' }}>
+              <div className="font-bold">Adicionar à Tela de Início</div>
+              <div className="text-[13.5px] text-txt3">
                 Role a lista até achar. Depois toque em Adicionar.
               </div>
             </div>
@@ -48,7 +48,7 @@ export default function PaginaInstalar() {
             <IconeCheck width={12} height={12} />
           </span>
           <span>
-            Vira um ícone igual a qualquer app. <strong style={{ display: 'inline' }}>Instalado é obrigatório</strong> no
+            Vira um ícone igual a qualquer app. <strong className="inline">Instalado é obrigatório</strong> no
             iPhone: só assim a venda offline fica guardada com segurança.
           </span>
         </div>

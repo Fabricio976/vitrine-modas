@@ -46,7 +46,7 @@ export default function PaginaMais() {
           </Link>
         </div>
 
-        <form action={sair} style={{ marginTop: 'auto' }}>
+        <form action={sair} className="mt-auto">
           <button type="submit" className="botao vazado">
             Sair da conta
           </button>

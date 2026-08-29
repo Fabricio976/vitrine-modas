@@ -172,7 +172,7 @@ export default function PaginaDia() {
     <div className="tela-app">
       <div className="topo">
         <span className="titulo">Vendas</span>
-        <span className="direita" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span className="direita flex items-center gap-2">
           <button
             className="voltar circulo"
             onClick={() => setMesIso(mesAnterior(mesIso))}
@@ -182,7 +182,7 @@ export default function PaginaDia() {
           </button>
           <button
             onClick={() => setModalMesAberto(true)}
-            style={{ background: 'none', border: 'none', color: 'var(--txt)', font: 'inherit', cursor: 'pointer', padding: '0 2px' }}
+            className="bg-transparent border-none text-txt [font:inherit] cursor-pointer px-0.5 py-0"
           >
             {rotuloMes(mesIso)}
           </button>
