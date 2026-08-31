@@ -38,7 +38,7 @@ export async function atualizarRetrato(): Promise<void> {
   const [estoque, clientes, codigos] = await Promise.all([
     supabase
       .from('itens_estoque')
-      .select('id, tamanho, preco_venda, saldo, marcas(nome), tipos_peca(nome)')
+      .select('id, tamanho, preco_venda, saldo, modelo, marcas(nome), tipos_peca(nome)')
       .eq('ativo', true),
     supabase.from('vw_saldo_cliente').select('id, nome, telefone, saldo'),
     supabase.from('codigos_barras').select('codigo, item_id'),
@@ -52,6 +52,7 @@ export async function atualizarRetrato(): Promise<void> {
 
   type ItemBruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
+    modelo: string | null
     marcas: { nome: string }; tipos_peca: { nome: string }
   }
 
@@ -59,6 +60,7 @@ export async function atualizarRetrato(): Promise<void> {
     id: i.id,
     marca: i.marcas.nome,
     tipo: i.tipos_peca.nome,
+    modelo: i.modelo,
     tamanho: i.tamanho,
     preco: Number(i.preco_venda),
     saldo: Number(i.saldo),

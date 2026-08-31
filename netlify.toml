@@ -1,8 +1,5 @@
 [build]
   command = "npm run build"
-  publish = ".next"
 
-[build.environment]
-  # LTS ativo. O piso do Next 16 e 20.9.0, mas o Node 20 saiu de suporte em
-  # abril de 2026 — producao nao roda em runtime sem correcao de seguranca.
-  NODE_VERSION = "24"
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

@@ -13,10 +13,9 @@ import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita, IconeCodigoBarras } fro
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { normalizar } from '@/lib/texto'
-import { calcularPrecoVenda, type Arredondamento } from '@/lib/preco'
 import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho, compararTamanhos } from '@/lib/tamanhos'
 import {
-  listarEstoque, ajustarSaldo, entradaManual, lerConfiguracoes,
+  listarEstoque, ajustarSaldo, entradaManual,
   editarItemEstoque, excluirItemEstoque, type LinhaEstoque,
 } from '@/actions/estoque'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
@@ -34,9 +33,8 @@ export default function PaginaEstoque() {
   const { data: itens = [], isLoading: carregandoItens, error: erroItens } = useSWR(chaves.estoqueLista(), () => listarEstoque())
   const { data: marcas = [], error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
   const { data: tipos = [], error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
-  const { data: configuracoes = { margemPadrao: 120, arredondamento: 'centavo_90' as const }, error: erroConfig } = useSWR(chaves.catalogoConfig(), lerConfiguracoes)
   const carregando = carregandoItens
-  const erroCarregamento = erroItens ?? erroMarcas ?? erroTipos ?? erroConfig
+  const erroCarregamento = erroItens ?? erroMarcas ?? erroTipos
   const [passo, setPasso] = useState<Passo>({ nome: 'lista' })
   const [busca, setBusca] = useState('')
   const [marcasExpandidas, setMarcasExpandidas] = useState<Set<string>>(new Set())
@@ -80,7 +78,7 @@ export default function PaginaEstoque() {
   const filtrados = useMemo(() => {
     const termo = normalizar(busca)
     if (!termo) return itens
-    return itens.filter((i) => normalizar(`${i.marca} ${i.tipo} ${i.tamanho ?? ''}`).includes(termo))
+    return itens.filter((i) => normalizar(`${i.marca} ${i.tipo} ${i.modelo ?? ''} ${i.tamanho ?? ''}`).includes(termo))
   }, [itens, busca])
 
   const gruposPorMarca = useMemo(() => {
@@ -127,7 +125,6 @@ export default function PaginaEstoque() {
       <TelaLancarMercadoria
         marcas={marcas}
         tipos={tipos}
-        configuracoes={configuracoes}
         codigoPendente={codigoPendente}
         onVinculado={() => setCodigoPendente(null)}
         onMarcaCriada={() => invalidarCatalogo()}
@@ -229,8 +226,11 @@ export default function PaginaEstoque() {
                   {!recolhida && doMarca.map((item) => (
                     <button key={item.id} className="linha-clicavel" onClick={() => setPasso({ nome: 'ajustar', item })}>
                       <div className="info">
-                        <div className="nome">
-                          {item.tipo} {item.pendenteTamanho ? <span className="text-aten">sem tamanho</span> : item.tamanho}
+                        <div className="nome flex items-center gap-1.5">
+                          <span>{item.tipo}{item.modelo ? ` ${item.modelo}` : ''}</span>
+                          {item.pendenteTamanho
+                            ? <span className="text-aten">sem tamanho</span>
+                            : <span className="badge-tamanho">{item.tamanho}</span>}
                         </div>
                         <div className="sub">R$ {formatarReal(item.preco)}</div>
                       </div>
@@ -581,7 +581,6 @@ function TelaEditarPeca({
 function TelaLancarMercadoria({
   marcas,
   tipos,
-  configuracoes,
   codigoPendente,
   onVinculado,
   onMarcaCriada,
@@ -591,7 +590,6 @@ function TelaLancarMercadoria({
 }: {
   marcas: Marca[]
   tipos: TipoPeca[]
-  configuracoes: { margemPadrao: number; arredondamento: Arredondamento }
   codigoPendente: string | null
   onVinculado: () => void
   onMarcaCriada: () => void
@@ -608,13 +606,6 @@ function TelaLancarMercadoria({
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
-
-  function sugerirPreco() {
-    const custoNum = Number(custo.replace(',', '.'))
-    if (!custoNum) return
-    const sugerido = calcularPrecoVenda(custoNum, configuracoes.margemPadrao, configuracoes.arredondamento)
-    setPreco(sugerido.toFixed(2).replace('.', ','))
-  }
 
   async function tentarLancar(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
     setErro(null)
@@ -823,9 +814,6 @@ function TelaLancarMercadoria({
             />
           </div>
         </div>
-        <button className="botao vazado menor" onClick={sugerirPreco} disabled={!custo}>
-          Sugerir preço · margem {configuracoes.margemPadrao}%
-        </button>
 
         {erro && (
           <div className="aviso erro">

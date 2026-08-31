@@ -1,7 +1,6 @@
 export const chaves = {
   catalogoMarcas: () => 'catalogo:marcas',
   catalogoTipos: () => 'catalogo:tipos',
-  catalogoConfig: () => 'catalogo:config',
   estoqueLista: () => 'estoque:lista',
   estoquePendentes: () => 'estoque:pendentes',
   diaVendasHoje: () => 'dia:vendas:hoje',

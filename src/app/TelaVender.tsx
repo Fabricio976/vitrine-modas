@@ -10,7 +10,7 @@ import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { ordenarTamanhos } from '@/lib/tamanhos'
 import { normalizar } from '@/lib/texto'
 import { validarRateio, type Pagamento, type FormaPagamento } from '@/lib/pagamentos'
-import { reaisDePercentual, percentualDeReais, distribuirDesconto } from '@/lib/desconto'
+import { reaisDePercentual, percentualDeReais, distribuirDesconto, distribuirAcrescimo } from '@/lib/desconto'
 import { venderAgora, atualizarRetrato } from '@/lib/offline/sincronizar'
 import { lerCatalogo, lerClientes, type LinhaCatalogo, type ClienteLocal } from '@/lib/offline/deposito'
 import { criarCliente } from '@/actions/clientes'
@@ -24,6 +24,7 @@ type ItemCarrinho = {
   itemId: string
   marca: string
   tipo: string
+  modelo: string | null
   tamanho: string | null
   preco: number
   quantidade: number
@@ -36,6 +37,8 @@ type Passo =
   | { nome: 'peca'; marca: string; tamanho: string | null }
   | { nome: 'carrinho' }
   | { nome: 'pagamento' }
+  | { nome: 'descontoPagamento'; forma: 'pix' | 'dinheiro' }
+  | { nome: 'acrescimoCartao' }
   | { nome: 'escolherCliente' }
   | { nome: 'confirmado'; total: number; formas: string[] }
   | { nome: 'pecaAvulsa' }
@@ -56,6 +59,7 @@ export function TelaVender() {
   const [passo, setPasso] = useState<Passo>({ nome: 'marca' })
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([])
   const [descontoReais, setDescontoReais] = useState(0)
+  const [acrescimoReais, setAcrescimoReais] = useState(0)
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
   const [buscaCliente, setBuscaCliente] = useState('')
   const [buscaPeca, setBuscaPeca] = useState('')
@@ -111,6 +115,12 @@ export function TelaVender() {
       case 'pagamento':
         setPasso({ nome: 'carrinho' })
         return true
+      case 'descontoPagamento':
+        setPasso({ nome: 'pagamento' })
+        return true
+      case 'acrescimoCartao':
+        setPasso({ nome: 'pagamento' })
+        return true
       case 'escolherCliente':
         setPasso({ nome: 'pagamento' })
         return true
@@ -135,7 +145,7 @@ export function TelaVender() {
     () => carrinho.reduce((acc, i) => acc + i.preco * i.quantidade, 0),
     [carrinho],
   )
-  const totalLiquido = Math.max(0, subtotal - descontoReais)
+  const totalLiquido = Math.max(0, subtotal - descontoReais + acrescimoReais)
 
   function tamanhosDaMarca(marca: string) {
     const linhas = catalogo.filter((i) => i.marca === marca && i.saldo > 0)
@@ -183,6 +193,7 @@ export function TelaVender() {
           itemId: linha.id,
           marca: linha.marca,
           tipo: linha.tipo,
+          modelo: linha.modelo,
           tamanho: linha.tamanho,
           preco: linha.preco,
           quantidade: 1,
@@ -223,10 +234,10 @@ export function TelaVender() {
     }
 
     setEnviando(true)
-    const itens = distribuirDesconto(
-      carrinho.map((i) => ({ itemId: i.itemId, preco: i.preco, quantidade: i.quantidade })),
-      descontoReais,
-    )
+    const itensParaAjuste = carrinho.map((i) => ({ itemId: i.itemId, preco: i.preco, quantidade: i.quantidade }))
+    const itens = acrescimoReais > 0
+      ? distribuirAcrescimo(itensParaAjuste, acrescimoReais)
+      : distribuirDesconto(itensParaAjuste, descontoReais)
     const resultado = await venderAgora(itens, pagamentosParaEnviar)
     setEnviando(false)
 
@@ -241,6 +252,7 @@ export function TelaVender() {
   function novaVenda() {
     setCarrinho([])
     setDescontoReais(0)
+    setAcrescimoReais(0)
     setPagamentos([])
     setErro(null)
     setCodigoPendente(null)
@@ -314,8 +326,9 @@ export function TelaVender() {
         </div>
         <div className="corpo justify-center">
           <div className="miolo-vazio">
-            <div className="destaque">
-              {linha.marca} · {linha.tipo}{linha.tamanho ? ` · ${linha.tamanho}` : ''}
+            <div className="destaque flex items-center justify-center gap-1.5 flex-wrap">
+              <span>{linha.marca} · {linha.tipo}{linha.modelo ? ` ${linha.modelo}` : ''}</span>
+              {linha.tamanho && <span className="badge-tamanho">{linha.tamanho}</span>}
             </div>
             <div>R$ {formatarReal(linha.preco)} · {linha.saldo} em estoque</div>
           </div>
@@ -347,7 +360,7 @@ export function TelaVender() {
           </span>
         </div>
         <div className="corpo comdoca">
-          <div className="passo">Toque 1 — qual marca?</div>
+          <div className="passo">Qual marca?</div>
           {codigoPendente && (
             <p className="aviso ouro">
               <span className="icone">i</span>
@@ -402,7 +415,7 @@ export function TelaVender() {
           <span className="direita">{carrinho.length === 0 ? 'Carrinho vazio' : `${carrinho.length} peças`}</span>
         </div>
         <div className="corpo comdoca">
-          <div className="passo">Toque 2 — qual tamanho?</div>
+          <div className="passo">Qual tamanho?</div>
           <div className="opcoes tres">
             {tamanhos.map((tam) => (
               <button
@@ -426,7 +439,7 @@ export function TelaVender() {
     const termo = normalizar(buscaPeca)
     const pecas = termo
       ? todasAsPecas.filter(
-          (linha) => normalizar(linha.tipo).includes(termo) || formatarReal(linha.preco).includes(termo),
+          (linha) => normalizar(`${linha.tipo} ${linha.modelo ?? ''}`).includes(termo) || formatarReal(linha.preco).includes(termo),
         )
       : todasAsPecas
 
@@ -448,7 +461,7 @@ export function TelaVender() {
           <span className="direita">{carrinho.length === 0 ? 'Carrinho vazio' : `${carrinho.length} peças`}</span>
         </div>
         <div className="corpo comdoca">
-          <div className="passo">Toque 3 — qual peça?</div>
+          <div className="passo">Qual peça?</div>
           {todasAsPecas.length > 6 && (
             <div className="campo relative">
               <input
@@ -473,7 +486,7 @@ export function TelaVender() {
               {pecas.map((linha) => (
                 <button key={linha.id} className="opcao" onClick={() => adicionarAoCarrinho(linha)}>
                   <span>
-                    {linha.tipo}
+                    {linha.tipo}{linha.modelo ? ` ${linha.modelo}` : ''}
                     <br />
                     <span className="contagem">
                       {linha.marca} · {linha.tamanho ?? 'sem tam.'} · R$ {formatarReal(linha.preco)}
@@ -490,10 +503,8 @@ export function TelaVender() {
     )
   }
 
-  // ===================== B4 — carrinho e desconto =====================
+  // ===================== B4 — carrinho =====================
   if (passo.nome === 'carrinho') {
-    const percentual = totalLiquido >= 0 ? percentualDeReais(subtotal, descontoReais) : 0
-
     return (
       <div className="tela-app">
         <div className="topo">
@@ -513,8 +524,9 @@ export function TelaVender() {
               {carrinho.map((item) => (
                 <div className="linha" key={item.itemId}>
                   <div className="info">
-                    <div className="nome">
-                      {item.tipo} {item.marca} {item.tamanho ?? ''}
+                    <div className="nome flex items-center gap-1.5 flex-wrap">
+                      <span>{item.tipo}{item.modelo ? ` ${item.modelo}` : ''} {item.marca}</span>
+                      {item.tamanho && <span className="badge-tamanho">{item.tamanho}</span>}
                     </div>
                     <div className="sub">
                       {item.quantidade} × R$ {formatarReal(item.preco)}
@@ -537,51 +549,10 @@ export function TelaVender() {
             + Adicionar outra peça
           </button>
 
-          <div className="cartao">
-            <h4>Desconto</h4>
-            <div className="dupla">
-              <div className="campo">
-                <label>Em reais</label>
-                <input
-                  className="entrada"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={descontoReais === 0 ? '' : descontoReais}
-                  placeholder="0,00"
-                  onChange={(e) => setDescontoReais(Math.max(0, Number(e.target.value) || 0))}
-                />
-              </div>
-              <div className="campo">
-                <label>Em %</label>
-                <input
-                  className="entrada espelho"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.1"
-                  value={percentual === 0 ? '' : percentual}
-                  placeholder="0"
-                  onChange={(e) => setDescontoReais(reaisDePercentual(subtotal, Math.max(0, Number(e.target.value) || 0)))}
-                />
-              </div>
-            </div>
-          </div>
-
           <div className="heroi">
-            <div className="total">
-              <span className="rotulo">Subtotal</span>
-              <span className="num">R$ {formatarReal(subtotal)}</span>
-            </div>
-            {descontoReais > 0 && (
-              <div className="total desconto mt-1">
-                <span>Desconto</span>
-                <span className="num">− R$ {formatarReal(descontoReais)}</span>
-              </div>
-            )}
             <div className="total grande mt-2">
               <span className="rotulo">Total</span>
-              <span className="num">R$ {formatarReal(totalLiquido)}</span>
+              <span className="num">R$ {formatarReal(subtotal)}</span>
             </div>
           </div>
 
@@ -589,6 +560,8 @@ export function TelaVender() {
             className="botao"
             disabled={carrinho.length === 0}
             onClick={() => {
+              setDescontoReais(0)
+              setAcrescimoReais(0)
               setPagamentos([])
               setPasso({ nome: 'pagamento' })
             }}
@@ -653,6 +626,144 @@ export function TelaVender() {
     )
   }
 
+  // ===================== B4b — desconto (só Pix e Dinheiro) =====================
+  if (passo.nome === 'descontoPagamento') {
+    const rotuloForma = FORMAS.find((f) => f.valor === passo.forma)?.rotulo ?? ''
+    const percentual = totalLiquido >= 0 ? percentualDeReais(subtotal, descontoReais) : 0
+
+    return (
+      <div className="tela-app">
+        <div className="topo">
+          <button className="voltar" onClick={() => setPasso({ nome: 'pagamento' })}>
+            <IconeSetaEsquerda width={20} height={20} />
+          </button>
+          <span className="titulo">Desconto no {rotuloForma}</span>
+        </div>
+        <div className="corpo">
+          <div className="cartao">
+            <h4>Desconto</h4>
+            <div className="dupla">
+              <div className="campo">
+                <label>Em reais</label>
+                <input
+                  className="entrada"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={descontoReais === 0 ? '' : descontoReais}
+                  placeholder="0,00"
+                  onChange={(e) => setDescontoReais(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+              <div className="campo">
+                <label>Em %</label>
+                <input
+                  className="entrada espelho"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.1"
+                  value={percentual === 0 ? '' : percentual}
+                  placeholder="0"
+                  onChange={(e) => setDescontoReais(reaisDePercentual(subtotal, Math.max(0, Number(e.target.value) || 0)))}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="heroi">
+            <div className="total">
+              <span className="rotulo">Subtotal</span>
+              <span className="num">R$ {formatarReal(subtotal)}</span>
+            </div>
+            {descontoReais > 0 && (
+              <div className="total desconto mt-1">
+                <span>Desconto</span>
+                <span className="num">− R$ {formatarReal(descontoReais)}</span>
+              </div>
+            )}
+            <div className="total grande mt-2">
+              <span className="rotulo">Total</span>
+              <span className="num">R$ {formatarReal(totalLiquido)}</span>
+            </div>
+          </div>
+
+          <button className="botao" onClick={() => adicionarPagamento(passo.forma)}>
+            Confirmar {rotuloForma}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // ===================== B4c — acréscimo (juros do cartão) =====================
+  if (passo.nome === 'acrescimoCartao') {
+    const percentual = totalLiquido >= 0 ? percentualDeReais(subtotal, acrescimoReais, true) : 0
+
+    return (
+      <div className="tela-app">
+        <div className="topo">
+          <button className="voltar" onClick={() => setPasso({ nome: 'pagamento' })}>
+            <IconeSetaEsquerda width={20} height={20} />
+          </button>
+          <span className="titulo">Juros do cartão</span>
+        </div>
+        <div className="corpo">
+          <div className="cartao">
+            <h4>Acréscimo</h4>
+            <div className="dupla">
+              <div className="campo">
+                <label>Em reais</label>
+                <input
+                  className="entrada"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={acrescimoReais === 0 ? '' : acrescimoReais}
+                  placeholder="0,00"
+                  onChange={(e) => setAcrescimoReais(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+              <div className="campo">
+                <label>Em %</label>
+                <input
+                  className="entrada espelho"
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={percentual === 0 ? '' : percentual}
+                  placeholder="0"
+                  onChange={(e) => setAcrescimoReais(reaisDePercentual(subtotal, Math.max(0, Number(e.target.value) || 0), true))}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="heroi">
+            <div className="total">
+              <span className="rotulo">Subtotal</span>
+              <span className="num">R$ {formatarReal(subtotal)}</span>
+            </div>
+            {acrescimoReais > 0 && (
+              <div className="total mt-1">
+                <span>Acréscimo</span>
+                <span className="num">+ R$ {formatarReal(acrescimoReais)}</span>
+              </div>
+            )}
+            <div className="total grande mt-2">
+              <span className="rotulo">Total</span>
+              <span className="num">R$ {formatarReal(totalLiquido)}</span>
+            </div>
+          </div>
+
+          <button className="botao" onClick={() => adicionarPagamento('cartao')}>
+            Confirmar Cartão
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   // ===================== B5/F1 — pagamento =====================
   const pago = totalPago(pagamentos)
   const falta = Math.round((totalLiquido - pago) * 100) / 100
@@ -705,9 +816,15 @@ export function TelaVender() {
                   className="opcao centro"
                   onClick={() => {
                     if (f.valor === 'fiado') {
+                      setDescontoReais(0)
+                      setAcrescimoReais(0)
                       setPasso({ nome: 'escolherCliente' })
+                    } else if (f.valor === 'pix' || f.valor === 'dinheiro') {
+                      setAcrescimoReais(0)
+                      setPasso({ nome: 'descontoPagamento', forma: f.valor })
                     } else {
-                      adicionarPagamento(f.valor)
+                      setDescontoReais(0)
+                      setPasso({ nome: 'acrescimoCartao' })
                     }
                   }}
                 >
@@ -870,6 +987,7 @@ function TelaPecaAvulsa({
       id: respEntrada.itemId,
       marca: respMarca.marca.nome,
       tipo: respTipo.tipo.nome,
+      modelo: null,
       tamanho: tamanho.trim() || null,
       preco: precoNum,
       saldo: 1,

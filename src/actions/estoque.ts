@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import type { Arredondamento } from '@/lib/preco'
 
 export type LinhaEstoque = {
   id: string
   marca: string
   marcaId: string
   tipo: string
+  modelo: string | null
   tamanho: string | null
   preco: number
   saldo: number
@@ -22,7 +22,7 @@ export async function listarEstoque(
 
   let query = supabase
     .from('itens_estoque')
-    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, marcas(id, nome), tipos_peca(nome)')
+    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome)')
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
@@ -39,7 +39,7 @@ export async function listarEstoque(
 
   type Bruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
-    pendente_tamanho: boolean
+    pendente_tamanho: boolean; modelo: string | null
     marcas: { id: string; nome: string }; tipos_peca: { nome: string }
   }
 
@@ -48,6 +48,7 @@ export async function listarEstoque(
     marca: r.marcas.nome,
     marcaId: r.marcas.id,
     tipo: r.tipos_peca.nome,
+    modelo: r.modelo,
     tamanho: r.tamanho,
     preco: Number(r.preco_venda),
     saldo: r.saldo,
@@ -219,27 +220,4 @@ export async function distribuirTamanhos(
   revalidatePath('/estoque')
   revalidatePath('/')
   return {}
-}
-
-export async function lerConfiguracoes(): Promise<{
-  margemPadrao: number
-  arredondamento: Arredondamento
-}> {
-  const supabase = await criarClienteServidor()
-  const { data, error } = await supabase
-    .from('configuracoes').select('margem_padrao, arredondamento').single()
-
-  if (error) {
-    console.error('lerConfiguracoes:', error.message)
-    throw new Error('Não foi possível carregar as configurações.')
-  }
-  if (!data) {
-    console.error('lerConfiguracoes: single() sem erro devolveu data nulo')
-    throw new Error('Não foi possível carregar as configurações.')
-  }
-
-  return {
-    margemPadrao: Number(data.margem_padrao),
-    arredondamento: data.arredondamento as Arredondamento,
-  }
 }

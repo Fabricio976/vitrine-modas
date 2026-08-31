@@ -30,6 +30,21 @@
   color: var(--erro);
 }
 
+.badge-tamanho {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 50%;
+  background: var(--sup3);
+  color: var(--txt2);
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .aviso {
   display: flex;
   gap: 11px;

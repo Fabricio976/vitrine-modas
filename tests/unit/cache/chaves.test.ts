@@ -5,7 +5,6 @@ describe('chaves', () => {
   it('gera chaves estáveis para dados sem parâmetro', () => {
     expect(chaves.catalogoMarcas()).toBe('catalogo:marcas')
     expect(chaves.catalogoTipos()).toBe('catalogo:tipos')
-    expect(chaves.catalogoConfig()).toBe('catalogo:config')
     expect(chaves.estoqueLista()).toBe('estoque:lista')
     expect(chaves.estoquePendentes()).toBe('estoque:pendentes')
     expect(chaves.diaVendasHoje()).toBe('dia:vendas:hoje')
@@ -35,7 +34,6 @@ describe('chaves', () => {
   it('cada chave carrega o prefixo do seu domínio, para o mutate por prefixo funcionar', () => {
     expect(chaves.catalogoMarcas()).toMatch(/^catalogo:/)
     expect(chaves.catalogoTipos()).toMatch(/^catalogo:/)
-    expect(chaves.catalogoConfig()).toMatch(/^catalogo:/)
     expect(chaves.estoqueLista()).toMatch(/^estoque:/)
     expect(chaves.estoquePendentes()).toMatch(/^estoque:/)
     expect(chaves.diaVendasHoje()).toMatch(/^dia:/)

@@ -50,3 +50,39 @@ describe('interpretarDescricao', () => {
     expect(interpretarDescricao('camiseta básica p', TIPOS).tamanho).toBe('P')
   })
 })
+
+describe('interpretarDescricao — modelo', () => {
+  it('extrai o modelo removendo a cor no fim', () => {
+    const r = interpretarDescricao('CAMISETA SILK LOWKEY PRETO M', TIPOS)
+    expect(r.modelo).toBe('SILK LOWKEY')
+  })
+
+  it('remove cor composta de duas palavras do modelo', () => {
+    const r = interpretarDescricao('CAMISETA SILK FLAT AZUL NAVY G', TIPOS)
+    expect(r.modelo).toBe('SILK FLAT')
+  })
+
+  it('modelo nulo quando não sobra nada entre tipo e tamanho', () => {
+    const r = interpretarDescricao('CAMISETA PRETO M', TIPOS)
+    expect(r.modelo).toBeNull()
+  })
+
+  it('mantém palavra desconhecida no modelo quando não é uma cor da lista', () => {
+    const r = interpretarDescricao('BOARDSHORT 20 OCEAN COLOR CHUMBO 44', TIPOS)
+    expect(r.modelo).toBe('20 OCEAN COLOR')
+  })
+
+  it('usa o alias de duas palavras do tipo para não sobrar no modelo', () => {
+    const r = interpretarDescricao('BOARD OCEAN AZUL GG', TIPOS)
+    expect(r.modelo).toBeNull()
+  })
+
+  it('modelo nulo quando o tipo não usa grade (tamanho virou UNICO por força)', () => {
+    const r = interpretarDescricao('BONE ABA RETA PRETO', [
+      ...TIPOS,
+      { id: 'tipo-bone', nome: 'Boné', aliases: ['BONE'] },
+    ])
+    expect(r.tamanho).toBe('UNICO')
+    expect(r.modelo).toBe('ABA RETA')
+  })
+})

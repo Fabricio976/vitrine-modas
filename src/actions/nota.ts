@@ -6,7 +6,6 @@ import { extrairNota } from '@/lib/nf'
 import { agruparLinhas, type LinhaConferencia } from '@/lib/nf/agrupar'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
 import type { CabecalhoNota } from '@/lib/nf/cabecalho'
-import { lerConfiguracoes } from '@/actions/estoque'
 import { sugerirParecido, normalizar } from '@/lib/texto'
 
 /**
@@ -105,10 +104,9 @@ async function analisarUm(
     jaImportada = (count ?? 0) > 0
   }
 
-  const [{ data: tiposBrutos }, { data: marcas }, config] = await Promise.all([
+  const [{ data: tiposBrutos }, { data: marcas }] = await Promise.all([
     supabase.from('tipos_peca').select('id, nome, aliases'),
     supabase.from('marcas').select('id, nome, cnpj_emitente'),
-    lerConfiguracoes(),
   ])
 
   const tipos = (tiposBrutos ?? []) as TipoComAliases[]
@@ -147,7 +145,7 @@ async function analisarUm(
       marcaId: marca?.id ?? null,
       marcaNome: marca?.nome ?? extracao.cabecalho.marcaSugerida ?? null,
       origemMarca,
-      linhas: agruparLinhas(extracao.itens, tipos, config.margemPadrao, config.arredondamento),
+      linhas: agruparLinhas(extracao.itens, tipos),
     },
   }
 }
@@ -159,6 +157,7 @@ export type LinhaFinal = {
   preco: number
   custo: number | null
   origem: string
+  modelo: string | null
   codigosBarras: string[]
 }
 
@@ -192,6 +191,7 @@ export async function importarNota(
       preco: l.preco,
       custo: l.custo,
       origem: l.origem,
+      modelo: l.modelo,
       codigos_barras: l.codigosBarras,
     })),
   })

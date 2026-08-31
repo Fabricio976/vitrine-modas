@@ -13,19 +13,15 @@
     "test:db": "dotenv -e .env.local -- vitest run --config vitest.integracao.config.mts",
     "db:link": "dotenv -e .env.local -- supabase link --project-ref cajxluldkfqsmhvvhgup",
     "db:push": "dotenv -e .env.local -- supabase db push --linked",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+    "deploy": "netlify deploy --build --prod"
   },
   "dependencies": {
     "@google/genai": "^2.17.1",
-    "@opennextjs/cloudflare": "^1.20.2",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.3",
     "barcode-detector": "^3.2.2",
     "fast-xml-parser": "^5.11.1",
-    "next": "16.3.1",
+    "next": "^16.3.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "swr": "^2.5.1",
@@ -42,11 +38,11 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.1",
     "jsdom": "^29.1.1",
+    "netlify-cli": "^27.4.1",
     "puppeteer": "^25.9.0",
     "supabase": "^2.114.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.10",
-    "wrangler": "^4.125.0"
+    "vitest": "^4.1.10"
   }
 }

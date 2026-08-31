@@ -21,20 +21,21 @@ describe('agruparLinhas', () => {
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
       item('CAMISETA SILK LOWKEY BRANCO G', 39.805),
       item('CAMISETA SILK LOWKEY BORDO FIGO G', 39.805),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas).toHaveLength(1)
     expect(linhas[0].quantidade).toBe(3)
     expect(linhas[0].tamanho).toBe('G')
-    // 39,805 x 2,2 = 87,571 -> 87,90
-    expect(linhas[0].precoSugerido).toBe(87.9)
+    // A linha carrega o custo da nota; o preço só existe depois que a tela
+    // aplica imposto e margem.
+    expect(linhas[0].custoUnitario).toBe(39.805)
   })
 
   it('separa por tamanho', () => {
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO M', 39.805),
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas).toHaveLength(2)
   })
@@ -43,23 +44,22 @@ describe('agruparLinhas', () => {
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
       item('CAMISETA SILK FLAT AZUL NAVY G', 42.655),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas).toHaveLength(2)
-    expect(linhas.map((l) => l.precoSugerido).sort()).toEqual([87.9, 93.9])
+    expect(linhas.map((l) => l.custoUnitario).sort()).toEqual([39.805, 42.655])
   })
 
-  it('separa por custo mesmo quando os preços sugeridos coincidem no arredondamento', () => {
-    // 39.805 e 39.90 caem no mesmo preço sugerido (87.90) depois de arredondar
-    // para 'centavo_90' — mas são remessas de custo real diferente e não podem
-    // se fundir, senão o custo de uma delas some da conferência.
+  it('separa custos próximos que arredondariam para o mesmo preço', () => {
+    // 39,805 e 39,90 dariam o mesmo preço de venda depois de arredondar, mas
+    // são remessas de custo real diferente e não podem se fundir, senão o
+    // custo de uma delas some da conferência contra o total da nota.
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
       item('CAMISETA SILK LOWKEY BRANCO G', 39.9),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas).toHaveLength(2)
-    expect(linhas.every((l) => l.precoSugerido === 87.9)).toBe(true)
     expect(linhas.map((l) => l.custoUnitario).sort()).toEqual([39.805, 39.9])
   })
 
@@ -67,7 +67,7 @@ describe('agruparLinhas', () => {
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
       item('CAMISETA SILK LOWKEY BRANCO G', 39.805),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas[0].origens).toEqual([
       'CAMISETA SILK LOWKEY PRETO G',
@@ -79,7 +79,7 @@ describe('agruparLinhas', () => {
     const linhas = agruparLinhas([
       item('CAMISETA SORTIDA', 39.805),
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas).toHaveLength(2)
     expect(linhas.find((l) => l.tamanho === null)).toBeDefined()
@@ -88,7 +88,7 @@ describe('agruparLinhas', () => {
   it('respeita a quantidade da nota, não conta linhas', () => {
     const linhas = agruparLinhas([
       { ...item('CAMISETA BASICA P', 20), quantidade: 12 },
-    ], TIPOS, 120, 'centavo_90')
+    ], TIPOS)
 
     expect(linhas[0].quantidade).toBe(12)
   })
@@ -100,21 +100,35 @@ describe('agruparLinhas', () => {
       { descricao: 'BOARDSHORT VERDE 42', quantidade: 2, valorUnitario: 87.15,
         valorTotal: 174.30, codigoProduto: 'V42', ncm: null, codigoBarras: '7892222222225' },
     ]
-    const [linha] = agruparLinhas(itens, [], 100, 'centavo_90')
+    const [linha] = agruparLinhas(itens, [])
 
     expect(linha.quantidade).toBe(3)
     expect(linha.codigosBarras).toEqual(['7891111111118', '7892222222225'])
   })
 
   it('ignora item sem código de barras sem furar a lista', () => {
-    const linhas = agruparLinhas([item('CAMISETA P', 10)], [], 100, 'centavo_90')
+    const linhas = agruparLinhas([item('CAMISETA P', 10)], [])
     expect(linhas[0].codigosBarras).toEqual([])
+  })
+
+  it('extrai o modelo (sem cor) para a linha agrupada', () => {
+    const linhas = agruparLinhas([
+      item('CAMISETA SILK LOWKEY PRETO G', 39.805),
+      item('CAMISETA SILK LOWKEY BRANCO G', 39.805),
+    ], TIPOS)
+
+    expect(linhas[0].modelo).toBe('SILK LOWKEY')
+  })
+
+  it('modelo nulo quando a descrição não deixa nada além do tipo e tamanho', () => {
+    const linhas = agruparLinhas([item('CAMISETA PRETO P', 20)], TIPOS)
+    expect(linhas[0].modelo).toBeNull()
   })
 })
 
 describe('página real da nota, de ponta a ponta', () => {
   const texto = readFileSync('tests/fixtures/danfe-maresia.txt', 'utf-8')
-  const linhas = agruparLinhas(parsearItensDanfe(texto), TIPOS, 120, 'centavo_90')
+  const linhas = agruparLinhas(parsearItensDanfe(texto), TIPOS)
 
   it('transforma as 9 linhas da nota em 6 linhas de estoque', () => {
     expect(linhas).toHaveLength(6)
@@ -124,18 +138,18 @@ describe('página real da nota, de ponta a ponta', () => {
     expect(linhas.reduce((t, l) => t + l.quantidade, 0)).toBe(9)
   })
 
-  it('produz exatamente as linhas esperadas', () => {
+  it('produz exatamente as linhas esperadas, com o custo da nota', () => {
     const resumo = linhas
-      .map((l) => `${l.tamanho} ${l.quantidade}x ${l.precoSugerido.toFixed(2)}`)
+      .map((l) => `${l.tamanho} ${l.quantidade}x ${l.custoUnitario}`)
       .sort()
 
     expect(resumo).toEqual([
-      'G 1x 93.90',
-      'G 3x 87.90',
-      'M 1x 87.90',
-      'M 2x 93.90',
-      'P 1x 106.90',
-      'P 1x 93.90',
+      'G 1x 42.655',
+      'G 3x 39.805',
+      'M 1x 39.805',
+      'M 2x 42.655',
+      'P 1x 42.655',
+      'P 1x 48.355',
     ])
   })
 })

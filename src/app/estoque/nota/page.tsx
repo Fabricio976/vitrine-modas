@@ -12,9 +12,22 @@ import { normalizar } from '@/lib/texto'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/formatar'
+import { arredondarPreco, calcularPrecoVenda, custoComImposto } from '@/lib/preco'
 
 function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+/**
+ * Lê um percentual digitado, aceitando vírgula.
+ *
+ * Campo vazio ou rabisco vira 0 — que aqui significa "não acrescenta nada",
+ * um estado legítimo, e não um erro escondido: quem valida se a nota pode ser
+ * confirmada é `confirmar()`, olhando o preço final de cada linha.
+ */
+function percentual(texto: string): number {
+  const n = Number(texto.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 /** Junta o que o SWR já sabe com o que o assistente acabou de criar nesta sessão do wizard, sem duplicar. */
@@ -31,6 +44,7 @@ type LinhaEditavel = {
   termoTipo: string
   tipoEraDesconhecido: boolean
   tamanho: string | null
+  modelo: string | null
   quantidade: number
   preco: number
   custo: number
@@ -57,6 +71,11 @@ export default function PaginaNota() {
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
+  // Percentuais desta nota, como texto para o campo poder ficar vazio: enquanto
+  // não são informados, o preço mostrado é o próprio custo da nota.
+  const [imposto, setImposto] = useState('')
+  const [margem, setMargem] = useState('')
+
   const { data: swrMarcas, error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
   const { data: swrTipos, error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
   const erroCarregamentoCatalogo = erroMarcas ?? erroTipos
@@ -71,6 +90,10 @@ export default function PaginaNota() {
     setSugestaoMarca(null)
     setMarcaConfirmada(false)
     setMarcaId(a.marcaId)
+    // Cada nota tem seus próprios percentuais: a antecipação depende da UF do
+    // emitente e a margem é decisão de quem está conferindo.
+    setImposto('')
+    setMargem('')
     // Palpite tirado da razão social fica de fora do campo: ele acerta por
     // coincidência ("ONDAS IND.E COM." vende como Greenish) e um campo já
     // preenchido convida a confirmar no automático.
@@ -83,8 +106,10 @@ export default function PaginaNota() {
         termoTipo: l.termoTipo,
         tipoEraDesconhecido: l.tipoId === null,
         tamanho: l.tamanho,
+        modelo: l.modelo,
         quantidade: l.quantidade,
-        preco: l.precoSugerido,
+        // Sem imposto nem margem ainda: o preço nasce igual ao custo da nota.
+        preco: l.custoUnitario,
         custo: l.custoUnitario,
         origens: l.origens,
         codigosBarras: l.codigosBarras,
@@ -114,6 +139,29 @@ export default function PaginaNota() {
 
   function atualizarLinha(chave: string, campo: keyof LinhaEditavel, valor: unknown) {
     setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, [campo]: valor } : l)))
+  }
+
+  /**
+   * Repreça todas as linhas a partir do custo da nota.
+   *
+   * Recalcula tudo, inclusive linhas que já tinham preço digitado à mão: mexer
+   * no percentual é declarar que a regra da nota inteira mudou. Com os dois
+   * campos vazios o preço volta a ser o próprio custo, sem arredondar — é o
+   * valor que está na nota, e é o que se espera ver ao abrir a conferência.
+   */
+  function repricar(textoImposto: string, textoMargem: string) {
+    const impostoNum = percentual(textoImposto)
+    const margemNum = percentual(textoMargem)
+    const semRegra = textoImposto.trim() === '' && textoMargem.trim() === ''
+
+    setLinhas((ls) =>
+      ls.map((l) => ({
+        ...l,
+        preco: semRegra
+          ? l.custo
+          : calcularPrecoVenda(custoComImposto(l.custo, impostoNum), margemNum),
+      })),
+    )
   }
 
   async function tentarResolverMarca(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
@@ -221,9 +269,15 @@ export default function PaginaNota() {
         tipoId: l.tipoId,
         tamanho: l.tamanho,
         quantidade: l.quantidade,
-        preco: l.preco,
-        custo: l.custo || null,
+        // Rede de segurança: preço sempre fechado, mesmo que a linha tenha
+        // sido editada à mão sem passar pelo onBlur (ex.: setinha do campo
+        // numérico mexendo em centavos, um clique por fora do teclado).
+        preco: arredondarPreco(l.preco),
+        // O custo gravado é o real: o da nota mais o imposto pago por fora.
+        // É esse número que faz o relatório de lucro dizer a verdade.
+        custo: l.custo ? custoComImposto(l.custo, percentual(imposto)) : null,
         origem: l.origens.join(' | '),
+        modelo: l.modelo,
         codigosBarras: l.codigosBarras,
       })),
       analise?.cabecalho.chaveAcesso ?? null,
@@ -496,6 +550,51 @@ export default function PaginaNota() {
           </button>
         </div>
 
+        <div className="cartao flex flex-col gap-2">
+          <div className="text-xs text-txt3">
+            Preço de venda de todas as linhas
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="campo">
+              <label>Imposto por fora %</label>
+              <input
+                className="entrada text-center"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={imposto}
+                onChange={(e) => {
+                  setImposto(e.target.value)
+                  repricar(e.target.value, margem)
+                }}
+                placeholder="0"
+              />
+            </div>
+            <div className="campo">
+              <label>Margem %</label>
+              <input
+                className="entrada text-center"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={margem}
+                onChange={(e) => {
+                  setMargem(e.target.value)
+                  repricar(imposto, e.target.value)
+                }}
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <div className="text-xs text-txt3">
+            {imposto.trim() === '' && margem.trim() === ''
+              ? 'Sem percentual: o preço abaixo é o custo que veio da nota.'
+              : `Custo + ${percentual(imposto)}% de imposto, com ${percentual(margem)}% de margem, arredondado para múltiplo de 5.`}
+          </div>
+        </div>
+
         <div className="passo">Viraram {linhas.length} linha{linhas.length === 1 ? '' : 's'} de estoque</div>
 
         <div className="flex flex-col gap-2.5">
@@ -555,6 +654,10 @@ export default function PaginaNota() {
                     step="0.01"
                     value={l.preco}
                     onChange={(e) => atualizarLinha(l.chave, 'preco', Number(e.target.value.replace(',', '.')) || 0)}
+                    onBlur={(e) => {
+                      const digitado = Number(e.target.value.replace(',', '.')) || 0
+                      if (digitado > 0) atualizarLinha(l.chave, 'preco', arredondarPreco(digitado))
+                    }}
                   />
                 </div>
               </div>

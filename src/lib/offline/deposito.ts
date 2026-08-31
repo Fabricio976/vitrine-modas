@@ -19,6 +19,7 @@ export type LinhaCatalogo = {
   id: string
   marca: string
   tipo: string
+  modelo: string | null
   tamanho: string | null
   preco: number
   saldo: number

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reaisDePercentual, percentualDeReais, distribuirDesconto } from '@/lib/desconto'
+import { reaisDePercentual, percentualDeReais, distribuirDesconto, distribuirAcrescimo } from '@/lib/desconto'
 
 describe('reaisDePercentual', () => {
   it('calcula o desconto em reais, arredondado ao centavo', () => {
@@ -133,5 +133,50 @@ describe('distribuirDesconto', () => {
       expect(somaDescontoCentavos(linhas)).toBe(Math.round(caso.desconto * 100))
       for (const l of linhas) expect(l.descontoUnitario).toBeLessThanOrEqual(l.precoUnitario)
     }
+  })
+})
+
+describe('distribuirAcrescimo', () => {
+  function somaPrecosCentavos(linhas: ReturnType<typeof distribuirAcrescimo>): number {
+    return linhas.reduce((acc, l) => acc + Math.round(l.precoUnitario * 100) * l.quantidade, 0)
+  }
+
+  it('soma o acrescimo (juros do cartao) ao preco, sem usar desconto_unitario', () => {
+    // Ex.: R$119,98 no cartao parcelado vira R$205 — o juro tem que virar
+    // preco, porque a venda_itens nao tem coluna de acrescimo separada.
+    const linhas = distribuirAcrescimo([{ itemId: 'x', preco: 119.98, quantidade: 1 }], 85.02)
+    expect(somaPrecosCentavos(linhas)).toBe(20500)
+    for (const l of linhas) expect(l.descontoUnitario).toBe(0)
+  })
+
+  it('fecha exatamente o total mesmo quando o acrescimo nao divide a quantidade', () => {
+    const linhas = distribuirAcrescimo([{ itemId: 'x', preco: 100, quantidade: 3 }], 10)
+    expect(somaPrecosCentavos(linhas)).toBe(31000)
+    expect(linhas.reduce((acc, l) => acc + l.quantidade, 0)).toBe(3)
+  })
+
+  it('distribui proporcionalmente ao valor de cada item', () => {
+    const linhas = distribuirAcrescimo(
+      [
+        { itemId: 'a', preco: 10, quantidade: 1 },
+        { itemId: 'b', preco: 90, quantidade: 1 },
+      ],
+      20,
+    )
+    const porItem = Object.fromEntries(linhas.map((l) => [l.itemId, l.precoUnitario]))
+    expect(porItem.a).toBeCloseTo(12, 1)
+    expect(porItem.b).toBeCloseTo(108, 1)
+  })
+
+  it('acrescimo zero devolve o preco original, sem desconto', () => {
+    const linhas = distribuirAcrescimo([{ itemId: 'x', preco: 50, quantidade: 2 }], 0)
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].precoUnitario).toBe(50)
+    expect(linhas[0].descontoUnitario).toBe(0)
+  })
+
+  it('acrescimo negativo e tratado como zero', () => {
+    const linhas = distribuirAcrescimo([{ itemId: 'x', preco: 50, quantidade: 1 }], -10)
+    expect(linhas[0].precoUnitario).toBe(50)
   })
 })
