@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { atualizarRetrato, sincronizarFila, sincronizarVinculos } from '@/lib/offline/sincronizar'
 import { contarFila } from '@/lib/offline/deposito'
+import { aguardarSessao } from '@/lib/sessao/portao'
 
 export function SincronizadorOffline() {
   const [pendentes, setPendentes] = useState(0)
@@ -30,6 +31,12 @@ export function SincronizadorOffline() {
 
     async function rodar() {
       if (!vivo) return
+      // Sem sessão ainda (ex.: parado em /login), toda chamada abaixo falha
+      // por RLS — é ruído, não erro real. Sem sessão local, o portão resolve
+      // sem ir na rede, então isso não atrasa o ciclo normal já logado; e o
+      // intervalo de 30s tenta de novo sozinho assim que a sessão aparecer.
+      const veredito = await aguardarSessao()
+      if (!vivo || veredito.estado !== 'liberado') return
       const restantes = await sincronizarFila()
       const divergentes = await sincronizarVinculos()
       if (!vivo) return

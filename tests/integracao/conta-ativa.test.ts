@@ -58,7 +58,7 @@ describe('conta autenticada mas não liberada', () => {
 
   const TABELAS = [
     'marcas', 'tipos_peca', 'itens_estoque', 'vendas', 'venda_itens',
-    'movimentos_estoque', 'configuracoes', 'clientes', 'venda_pagamentos',
+    'movimentos_estoque', 'clientes', 'venda_pagamentos',
     'pagamentos_fiado', 'profiles',
   ] as const
 

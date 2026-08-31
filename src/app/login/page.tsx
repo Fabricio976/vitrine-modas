@@ -1,9 +1,11 @@
 'use client'
 
-import { Suspense, useActionState } from 'react'
+import { Suspense, useActionState, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { entrar, type EstadoLogin } from '@/actions/auth'
+import { contarFila } from '@/lib/offline/deposito'
+import { mensagemFilaPendente } from '@/lib/sessao/mensagens'
 
 const ESTADO_INICIAL: EstadoLogin = { erro: '' }
 
@@ -16,6 +18,28 @@ function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
     <div className="aviso atencao">
       <span className="icone">!</span>
       <span>Sua sessão expirou. Entre novamente para continuar.</span>
+    </div>
+  )
+}
+
+/** A fila vive no IndexedDB, então só dá para ler depois que o componente monta. */
+function AvisoFilaPendente() {
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    contarFila().then((quantidade) => {
+      if (vivo) setAviso(mensagemFilaPendente(quantidade))
+    })
+    return () => { vivo = false }
+  }, [])
+
+  if (!aviso) return null
+
+  return (
+    <div className="aviso atencao">
+      <span className="icone">!</span>
+      <span>{aviso}</span>
     </div>
   )
 }
@@ -37,6 +61,7 @@ export default function PaginaLogin() {
         <Suspense fallback={null}>
           <AvisoSessaoExpirada escondido={Boolean(estado.erro)} />
         </Suspense>
+        <AvisoFilaPendente />
 
         <form action={acao} className="flex flex-col gap-[22px]">
           <div className="campo">

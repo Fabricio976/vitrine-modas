@@ -19,7 +19,10 @@ export async function criarClienteServidor() {
             )
           } catch {
             // Chamado de um Server Component, onde cookies sao somente leitura.
-            // O middleware ja renova a sessao, entao ignorar aqui é seguro.
+            // Server Action e Route Handler gravam normalmente, e sao os unicos
+            // caminhos que este app usa para ler dados — nenhum Server Component
+            // fala com o Supabase. Quem renova a sessao e o portao no navegador
+            // (src/lib/sessao/portao.ts), que serializa o refresh num ponto so.
           }
         },
       },

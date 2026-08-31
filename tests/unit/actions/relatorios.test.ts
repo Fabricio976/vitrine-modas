@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import { resumoDoMes, receitaPorMarca, maisVendidos, estoqueParado, estoqueBaixo, vendasPorDia } from '@/actions/relatorios'
+import { resumoDoMes, receitaPorMarca, maisVendidos, estoqueParado, vendasPorDia } from '@/actions/relatorios'
 import { criarQueryMock, criarClienteMock } from './_supabase-mock'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
@@ -37,56 +37,62 @@ describe('estoqueParado', () => {
     clienteMock.mockResolvedValue(criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }) }) as never)
     await expect(estoqueParado()).rejects.toThrow('Não foi possível carregar o estoque parado.')
   })
-})
 
-describe('estoqueBaixo', () => {
-  it('devolve os itens abaixo do mínimo quando ambas as queries têm sucesso', async () => {
+  function linha(sobrescrever: Partial<{
+    marca: string; tipo: string; tamanho: string | null; preco_venda: number; saldo: number
+    dias_sem_venda: number | null; dias_desde_cadastro: number
+  }>) {
+    return {
+      marca: 'Maresia', tipo: 'Camiseta', tamanho: 'M', preco_venda: 50, saldo: 1,
+      dias_sem_venda: null, dias_desde_cadastro: 0,
+      ...sobrescrever,
+    }
+  }
+
+  it('peça que nunca vendeu e foi cadastrada há pouco tempo NÃO aparece — é nova, não parada', async () => {
     clienteMock.mockResolvedValue(
-      criarClienteMock({
-        from: (tabela: string) =>
-          tabela === 'configuracoes'
-            ? criarQueryMock({ data: { estoque_minimo: 2 }, error: null })
-            : criarQueryMock({ data: [{ marca: 'Maresia', tipo: 'Camiseta', tamanho: 'M', preco_venda: 50, saldo: 1, dias_sem_venda: null }], error: null }),
-      }) as never,
+      criarClienteMock({ from: () => criarQueryMock({ data: [linha({ dias_sem_venda: null, dias_desde_cadastro: 10 })], error: null }) }) as never,
     )
-    const itens = await estoqueBaixo()
+    expect(await estoqueParado()).toHaveLength(0)
+  })
+
+  it('peça que nunca vendeu e já tem 30+ dias de cadastro aparece como "nunca vendeu"', async () => {
+    clienteMock.mockResolvedValue(
+      criarClienteMock({ from: () => criarQueryMock({ data: [linha({ dias_sem_venda: null, dias_desde_cadastro: 30 })], error: null }) }) as never,
+    )
+    const itens = await estoqueParado()
     expect(itens).toHaveLength(1)
+    expect(itens[0].diasSemVenda).toBeNull()
   })
 
-  it('lança quando a query de configuracoes falha', async () => {
+  it('peça que já vendeu antes segue a regra de dias sem venda, não a de cadastro', async () => {
     clienteMock.mockResolvedValue(
       criarClienteMock({
-        from: (tabela: string) =>
-          tabela === 'configuracoes'
-            ? criarQueryMock({ data: null, error: { message: 'down' } })
-            : criarQueryMock({ data: [], error: null }),
+        from: () => criarQueryMock({
+          data: [linha({ dias_sem_venda: 59, dias_desde_cadastro: 400 })],
+          error: null,
+        }),
       }) as never,
     )
-    await expect(estoqueBaixo()).rejects.toThrow('Não foi possível carregar o estoque baixo.')
+    // Vendeu antes, parou há 59 dias — abaixo do limiar de 60 — fica de fora
+    // mesmo com cadastro antigo, porque essa peça já teve saída.
+    expect(await estoqueParado()).toHaveLength(0)
   })
 
-  it('lança em vez de usar estoque_minimo=1 default quando single() devolve linha vazia sem erro', async () => {
+  it('peça que vendeu e parou há 60+ dias aparece', async () => {
     clienteMock.mockResolvedValue(
-      criarClienteMock({
-        from: (tabela: string) =>
-          tabela === 'configuracoes'
-            ? criarQueryMock({ data: null, error: null })
-            : criarQueryMock({ data: [], error: null }),
-      }) as never,
+      criarClienteMock({ from: () => criarQueryMock({ data: [linha({ dias_sem_venda: 60, dias_desde_cadastro: 400 })], error: null }) }) as never,
     )
-    await expect(estoqueBaixo()).rejects.toThrow('Não foi possível carregar o estoque baixo.')
+    const itens = await estoqueParado()
+    expect(itens).toHaveLength(1)
+    expect(itens[0].diasSemVenda).toBe(60)
   })
 
-  it('lança quando a query de estoque parado falha', async () => {
+  it('peça com saldo zero nunca aparece, mesmo satisfazendo os outros critérios', async () => {
     clienteMock.mockResolvedValue(
-      criarClienteMock({
-        from: (tabela: string) =>
-          tabela === 'configuracoes'
-            ? criarQueryMock({ data: { estoque_minimo: 2 }, error: null })
-            : criarQueryMock({ data: null, error: { message: 'down' } }),
-      }) as never,
+      criarClienteMock({ from: () => criarQueryMock({ data: [linha({ saldo: 0, dias_sem_venda: 90, dias_desde_cadastro: 400 })], error: null }) }) as never,
     )
-    await expect(estoqueBaixo()).rejects.toThrow('Não foi possível carregar o estoque baixo.')
+    expect(await estoqueParado()).toHaveLength(0)
   })
 })
 

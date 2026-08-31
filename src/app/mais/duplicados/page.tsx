@@ -1,36 +1,30 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import {
-  listarMarcas, listarTipos, fundirMarcas, fundirTipos, type Marca, type TipoPeca,
+  listarMarcas, listarTipos, fundirMarcas, fundirTipos,
 } from '@/actions/catalogo'
+import { chaves } from '@/lib/cache/chaves'
+import { invalidarCatalogo } from '@/lib/cache/invalidar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 export default function PaginaDuplicados() {
   const router = useRouter()
-  const [marcas, setMarcas] = useState<Marca[]>([])
-  const [tipos, setTipos] = useState<TipoPeca[]>([])
-  const [carregando, setCarregando] = useState(true)
+  const { data: marcas = [], isLoading: carregandoMarcas, error: erroMarcas } =
+    useSWR(chaves.catalogoMarcas(), listarMarcas)
+  const { data: tipos = [], isLoading: carregandoTipos, error: erroTipos } =
+    useSWR(chaves.catalogoTipos(), listarTipos)
 
-  useEffect(() => {
-    let vivo = true
-    Promise.all([listarMarcas(), listarTipos()]).then(([m, t]) => {
-      if (!vivo) return
-      setMarcas(m)
-      setTipos(t)
-      setCarregando(false)
-    })
-    return () => {
-      vivo = false
-    }
-  }, [])
+  const carregando = carregandoMarcas || carregandoTipos
+  // Mesmo encadeamento que /estoque usa (page.tsx:37): o primeiro erro ganha.
+  const erroCarregamento = erroMarcas ?? erroTipos
 
   async function recarregar() {
-    const [m, t] = await Promise.all([listarMarcas(), listarTipos()])
-    setMarcas(m)
-    setTipos(t)
+    await invalidarCatalogo()
   }
 
   return (
@@ -50,7 +44,9 @@ export default function PaginaDuplicados() {
           </span>
         </div>
 
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : (
           <>

@@ -9,7 +9,6 @@ export const chaves = {
   painelDiario: () => 'painel:diario',
   painelPorMarca: (mesIso: string) => `painel:marca:${mesIso}`,
   painelEvolucao: (mesesIso: string[]) => `painel:evolucao:${mesesIso.join(',')}`,
-  reporBaixo: () => 'repor:baixo',
   reporParado: () => 'repor:parado',
   vendidosTop: () => 'vendidos:top',
   fiadoDevedores: () => 'fiado:devedores',
