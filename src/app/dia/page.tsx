@@ -6,6 +6,7 @@ import { chaves } from '@/lib/cache/chaves'
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 import { IconeSetaEsquerda, IconeSetaDireita } from '@/components/Icones'
 import { dataNaLoja, inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior, mesSeguinte } from '@/lib/mes'
@@ -39,12 +40,12 @@ export default function PaginaDia() {
     return listarVendasDoMes(mesIso)
   }
 
-  const { data: vendas = [], isLoading: carregandoVendas } = useSWR(
+  const { data: vendas = [], isLoading: carregandoVendas, error: erroVendas } = useSWR(
     isMesAtual ? chaves.diaVendasHoje() : chaves.diaVendasDoMes(mesIso),
     fetcherVendas
   )
 
-  const { data: resumo, isLoading: carregandoResumo } = useSWR(
+  const { data: resumo, isLoading: carregandoResumo, error: erroResumo } = useSWR(
     chaves.painelResumo(mesIso),
     () => resumoDoMes(mesIso)
   )
@@ -52,6 +53,7 @@ export default function PaginaDia() {
   const receitaLiquida = resumo?.receitaLiquida ?? 0
   const pecas = resumo?.pecas ?? 0
   const carregando = carregandoVendas || carregandoResumo
+  const erroCarregamento = erroVendas ?? erroResumo
 
   const [vendaAberta, setVendaAberta] = useState<VendaDoMes | null>(null)
   const [estornando, setEstornando] = useState(false)
@@ -109,7 +111,6 @@ export default function PaginaDia() {
     setVendaAberta(null)
   }
 
-  // ===================== detalhe da venda =====================
   if (vendaAberta) {
     return (
       <div className="tela-app">
@@ -167,12 +168,11 @@ export default function PaginaDia() {
     )
   }
 
-  // ===================== E1 — vendas do mês =====================
   return (
     <div className="tela-app">
       <div className="topo">
         <span className="titulo">Vendas</span>
-        <span className="direita" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span className="direita flex items-center gap-2">
           <button
             className="voltar circulo"
             onClick={() => setMesIso(mesAnterior(mesIso))}
@@ -182,7 +182,7 @@ export default function PaginaDia() {
           </button>
           <button
             onClick={() => setModalMesAberto(true)}
-            style={{ background: 'none', border: 'none', color: 'var(--txt)', font: 'inherit', cursor: 'pointer', padding: '0 2px' }}
+            className="bg-transparent border-none text-txt [font:inherit] cursor-pointer px-0.5 py-0"
           >
             {rotuloMes(mesIso)}
           </button>
@@ -220,15 +220,19 @@ export default function PaginaDia() {
       )}
 
       <div className="corpo comdoca">
-        <div className="heroi">
-          <span className="rot">Vendido no mês</span>
-          <span className="cifra">R$ {formatarReal(receitaLiquida)}</span>
-          <div className="apoio">
-            {pecas} peça{pecas === 1 ? '' : 's'} · {diasComVenda} dia{diasComVenda === 1 ? '' : 's'} com venda
+        {!erroCarregamento && (
+          <div className="heroi">
+            <span className="rot">Vendido no mês</span>
+            <span className="cifra">R$ {formatarReal(receitaLiquida)}</span>
+            <div className="apoio">
+              {pecas} peça{pecas === 1 ? '' : 's'} · {diasComVenda} dia{diasComVenda === 1 ? '' : 's'} com venda
+            </div>
           </div>
-        </div>
+        )}
 
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : grupos.length === 0 ? (
           <div className="miolo-vazio">

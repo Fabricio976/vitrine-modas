@@ -1,49 +1,90 @@
 import { describe, it, expect } from 'vitest'
-import { calcularPrecoVenda } from '@/lib/preco'
+import { arredondarPreco, calcularPrecoVenda, custoComImposto } from '@/lib/preco'
+
+describe('arredondarPreco', () => {
+  it('sobe até o próximo múltiplo de 5 descartando os centavos', () => {
+    expect(arredondarPreco(119.98)).toBe(120)
+  })
+
+  it('mantém o valor quando a parte inteira já é múltiplo de 5', () => {
+    expect(arredondarPreco(135.9)).toBe(135)
+  })
+
+  it('mantém um valor que já é múltiplo de 5 exato', () => {
+    expect(arredondarPreco(205)).toBe(205)
+  })
+
+  it('rejeita valor negativo', () => {
+    expect(() => arredondarPreco(-1)).toThrow()
+  })
+})
 
 describe('calcularPrecoVenda', () => {
-  it('aplica a margem sem arredondar', () => {
-    // 39,81 x 2,2 = 87,582
-    expect(calcularPrecoVenda(39.81, 120, 'nenhum')).toBe(87.58)
+  it('aplica a margem sobre o custo', () => {
+    // 39,81 x 2,2 = 87,582 -> 87 nao e multiplo de 5 -> 90.
+    expect(calcularPrecoVenda(39.81, 120)).toBe(90)
   })
 
-  it('arredonda para cima terminando em ,90', () => {
-    expect(calcularPrecoVenda(39.81, 120, 'centavo_90')).toBe(87.9)
+  it('sobe até o próximo múltiplo de 5 descartando os centavos', () => {
+    expect(calcularPrecoVenda(102.9, 0)).toBe(105)
   })
 
-  it('mantém o real quando o resultado já passa de ,90', () => {
-    // 40,86 x 2,2 = 89,892 -> 89,90, e nao 90,90.
-    expect(calcularPrecoVenda(40.86, 120, 'centavo_90')).toBe(89.9)
+  it('mantém o valor quando a parte inteira já é múltiplo de 5', () => {
+    // Os centavos caem: 135,90 vira 135, nao 140.
+    expect(calcularPrecoVenda(135.9, 0)).toBe(135)
   })
 
-  it('sobe um real quando o resultado passa de ,90', () => {
-    // 40,87 x 2,2 = 89,914 -> ja passou de ,90 no real 89, entao sobe.
-    expect(calcularPrecoVenda(40.87, 120, 'centavo_90')).toBe(90.9)
+  it('descarta os centavos mesmo quando são poucos', () => {
+    expect(calcularPrecoVenda(140.1, 0)).toBe(140)
   })
 
-  it('mantém o valor quando já é exatamente ,90', () => {
-    // 40,8636... arredonda para 8990 centavos exatos.
-    expect(calcularPrecoVenda(40.8636, 120, 'centavo_90')).toBe(89.9)
+  it('sobe quando a parte inteira passa do múltiplo de 5', () => {
+    // 206 nao e multiplo de 5, e 205 ja ficou para tras -> 210.
+    expect(calcularPrecoVenda(206.9, 0)).toBe(210)
   })
 
-  it('arredonda para o inteiro acima', () => {
-    expect(calcularPrecoVenda(39.81, 120, 'inteiro')).toBe(88)
+  it('mantém um valor que já é múltiplo de 5 exato', () => {
+    expect(calcularPrecoVenda(205, 0)).toBe(205)
   })
 
   it('usa o custo com três casas da nota fiscal', () => {
-    // 42,655 x 2,2 = 93,841
-    expect(calcularPrecoVenda(42.655, 120, 'centavo_90')).toBe(93.9)
+    // 42,655 x 2,2 = 93,841 -> 93 -> 95.
+    expect(calcularPrecoVenda(42.655, 120)).toBe(95)
   })
 
-  it('margem zero devolve o próprio custo', () => {
-    expect(calcularPrecoVenda(50, 0, 'nenhum')).toBe(50)
+  it('margem zero ainda arredonda o custo', () => {
+    expect(calcularPrecoVenda(48.36, 0)).toBe(50)
   })
 
   it('rejeita custo negativo', () => {
-    expect(() => calcularPrecoVenda(-1, 120, 'nenhum')).toThrow()
+    expect(() => calcularPrecoVenda(-1, 120)).toThrow()
   })
 
   it('rejeita margem negativa', () => {
-    expect(() => calcularPrecoVenda(50, -1, 'nenhum')).toThrow()
+    expect(() => calcularPrecoVenda(50, -1)).toThrow()
+  })
+})
+
+describe('custoComImposto', () => {
+  it('soma o percentual de imposto ao custo da nota', () => {
+    // Antecipacao de ICMS que a loja paga em guia separada: 48,355 + 5%.
+    expect(custoComImposto(48.355, 5)).toBe(50.77)
+  })
+
+  it('devolve o custo intacto quando o imposto é zero', () => {
+    expect(custoComImposto(48.355, 0)).toBe(48.355)
+  })
+
+  it('arredonda o resultado para centavos', () => {
+    // 39,81 x 1,07 = 42,5967 -> 42,60.
+    expect(custoComImposto(39.81, 7)).toBe(42.6)
+  })
+
+  it('rejeita custo negativo', () => {
+    expect(() => custoComImposto(-1, 5)).toThrow()
+  })
+
+  it('rejeita imposto negativo', () => {
+    expect(() => custoComImposto(50, -1)).toThrow()
   })
 })

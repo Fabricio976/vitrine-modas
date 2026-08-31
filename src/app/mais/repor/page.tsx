@@ -4,15 +4,11 @@ import React from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { useRouter } from 'next/navigation'
-import { estoqueBaixo, estoqueParado, type ItemParado } from '@/actions/relatorios'
+import { estoqueParado, type ItemParado } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
-
-function rotuloAcabando(item: ItemParado): { texto: string; classe: string } {
-  if (item.saldo === 0) return { texto: 'esgotado', classe: 'perigo' }
-  return { texto: `resta ${item.saldo}`, classe: 'atencao' }
-}
+import { AvisoErro } from '@/components/AvisoErro'
 
 function rotuloParado(item: ItemParado): string {
   if (item.diasSemVenda === null) return 'nunca vendeu'
@@ -21,9 +17,7 @@ function rotuloParado(item: ItemParado): string {
 
 export default function PaginaRepor() {
   const router = useRouter()
-  const { data: baixo = [], isLoading: l1 } = useSWR(chaves.reporBaixo(), estoqueBaixo)
-  const { data: parado = [], isLoading: l2 } = useSWR(chaves.reporParado(), estoqueParado)
-  const carregando = l1 || l2
+  const { data: parado = [], isLoading: carregando, error: erroCarregamento } = useSWR(chaves.reporParado(), estoqueParado)
 
   return (
     <div className="tela-app">
@@ -34,34 +28,12 @@ export default function PaginaRepor() {
         <span className="titulo">O que repor</span>
       </div>
       <div className="corpo">
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : (
           <>
-            <div className="passo">Acabando ou esgotado</div>
-            {baixo.length === 0 ? (
-              <div className="miolo-vazio">
-                <div className="destaque">Nada acabando</div>
-              </div>
-            ) : (
-              <div className="cartao lista">
-                {baixo.map((item, i) => {
-                  const r = rotuloAcabando(item)
-                  return (
-                    <div className="linha" key={i}>
-                      <div className="info">
-                        <div className="nome">
-                          {item.tipo} {item.marca} {item.tamanho ?? ''}
-                        </div>
-                        <div className="sub">R$ {formatarReal(item.preco)}</div>
-                      </div>
-                      <span className={`chip ${r.classe}`}>{r.texto}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
             <div className="passo">Parado há muito tempo</div>
             {parado.length === 0 ? (
               <div className="miolo-vazio">

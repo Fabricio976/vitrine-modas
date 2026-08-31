@@ -1,0 +1,48 @@
+:root {
+  --fundo: #151515;
+  --sup: #1f1f1f;
+  --sup2: #282828;
+  --sup3: #302f2e;
+  --fio: #333331;
+  --fio-luz: rgba(255, 255, 255, 0.055);
+  --txt: #f1efea;
+  --txt2: #a6a29a;
+  --txt3: #77746c;
+  --ouro: #c09a57;
+  --ouro-claro: #e8d3a0;
+  --ouro-veu: rgba(192, 154, 87, 0.13);
+  --ok: #43987a;
+  --ok-veu: rgba(67, 152, 122, 0.15);
+  --aten: #d2922e;
+  --aten-veu: rgba(210, 146, 46, 0.14);
+  --erro: #dd5a55;
+  --erro-veu: rgba(221, 90, 85, 0.14);
+  --dado: #b8862a;
+  --trilho: #343432;
+  --grade: rgba(255, 255, 255, 0.05);
+  --rel: inset 0 1px 0 var(--fio-luz), 0 1px 2px rgba(0, 0, 0, 0.45);
+
+  --background: var(--fundo);
+  --foreground: var(--txt);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-txt: var(--txt);
+  --color-txt2: var(--txt2);
+  --color-txt3: var(--txt3);
+  --color-ouro: var(--ouro);
+  --color-ouro-claro: var(--ouro-claro);
+  --color-ok: var(--ok);
+  --color-aten: var(--aten);
+  --color-erro: var(--erro);
+  --color-dado: var(--dado);
+  --color-trilho: var(--trilho);
+  --color-sup: var(--sup);
+  --color-sup2: var(--sup2);
+  --color-sup3: var(--sup3);
+  --color-fio: var(--fio);
+  --font-serif: "Bodoni Moda", Georgia, serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}

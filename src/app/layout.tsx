@@ -7,6 +7,9 @@ import { Providers } from "./Providers";
 export const metadata: Metadata = {
   title: "Vitrine Modas",
   description: "Controle de estoque da loja Vitrine Modas",
+  icons: {
+    icon: [{ url: "/icone-192.png", sizes: "192x192", type: "image/png" }],
+  },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Vitrine" },
 };
 

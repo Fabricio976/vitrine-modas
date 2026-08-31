@@ -6,11 +6,12 @@ import { chaves } from '@/lib/cache/chaves'
 import Link from 'next/link'
 import { Doca } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 import { listarDevedores } from '@/actions/fiado'
 import { formatarReal } from '@/lib/formatar'
 
 export default function PaginaFiado() {
-  const { data: devedores = [], isLoading: carregando } = useSWR(chaves.fiadoDevedores(), listarDevedores)
+  const { data: devedores = [], isLoading: carregando, error: erroCarregamento } = useSWR(chaves.fiadoDevedores(), listarDevedores)
   const [busca, setBusca] = useState('')
 
   const totalAReceber = devedores.reduce((acc, d) => acc + d.saldo, 0)
@@ -29,11 +30,13 @@ export default function PaginaFiado() {
           <span className="icone">!</span>
           <span>Não entra no caixa até ser pago. A lista vem da mais antiga para a mais nova.</span>
         </div>
-        <div className="heroi">
-          <span className="rot">A receber</span>
-          <span className="cifra">R$ {formatarReal(totalAReceber)}</span>
-        </div>
-        {devedores.length > 0 && (
+        {!erroCarregamento && (
+          <div className="heroi">
+            <span className="rot">A receber</span>
+            <span className="cifra">R$ {formatarReal(totalAReceber)}</span>
+          </div>
+        )}
+        {!erroCarregamento && devedores.length > 0 && (
           <input
             className="entrada"
             placeholder="Buscar pelo nome"
@@ -41,7 +44,9 @@ export default function PaginaFiado() {
             onChange={(e) => setBusca(e.target.value)}
           />
         )}
-        {carregando ? (
+        {erroCarregamento ? (
+          <AvisoErro mensagem={erroCarregamento.message} />
+        ) : carregando ? (
           <Carregando />
         ) : devedores.length === 0 ? (
           <div className="miolo-vazio">

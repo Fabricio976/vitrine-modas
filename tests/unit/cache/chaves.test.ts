@@ -5,12 +5,10 @@ describe('chaves', () => {
   it('gera chaves estáveis para dados sem parâmetro', () => {
     expect(chaves.catalogoMarcas()).toBe('catalogo:marcas')
     expect(chaves.catalogoTipos()).toBe('catalogo:tipos')
-    expect(chaves.catalogoConfig()).toBe('catalogo:config')
     expect(chaves.estoqueLista()).toBe('estoque:lista')
     expect(chaves.estoquePendentes()).toBe('estoque:pendentes')
     expect(chaves.diaVendasHoje()).toBe('dia:vendas:hoje')
     expect(chaves.painelDiario()).toBe('painel:diario')
-    expect(chaves.reporBaixo()).toBe('repor:baixo')
     expect(chaves.reporParado()).toBe('repor:parado')
     expect(chaves.vendidosTop()).toBe('vendidos:top')
     expect(chaves.fiadoDevedores()).toBe('fiado:devedores')
@@ -35,7 +33,6 @@ describe('chaves', () => {
   it('cada chave carrega o prefixo do seu domínio, para o mutate por prefixo funcionar', () => {
     expect(chaves.catalogoMarcas()).toMatch(/^catalogo:/)
     expect(chaves.catalogoTipos()).toMatch(/^catalogo:/)
-    expect(chaves.catalogoConfig()).toMatch(/^catalogo:/)
     expect(chaves.estoqueLista()).toMatch(/^estoque:/)
     expect(chaves.estoquePendentes()).toMatch(/^estoque:/)
     expect(chaves.diaVendasHoje()).toMatch(/^dia:/)
@@ -44,7 +41,6 @@ describe('chaves', () => {
     expect(chaves.painelDiario()).toMatch(/^painel:/)
     expect(chaves.painelPorMarca('2026-08-01')).toMatch(/^painel:/)
     expect(chaves.painelEvolucao(['2026-08-01'])).toMatch(/^painel:/)
-    expect(chaves.reporBaixo()).toMatch(/^repor:/)
     expect(chaves.reporParado()).toMatch(/^repor:/)
     expect(chaves.vendidosTop()).toMatch(/^vendidos:/)
     expect(chaves.fiadoDevedores()).toMatch(/^fiado:/)

@@ -43,3 +43,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# netlify
+.netlify/
+
+# git worktrees isolados (superpowers:using-git-worktrees)
+/.worktrees/
+
+# leitor de codigo de barras: binario copiado do pacote na instalacao
+# (scripts/copiar-wasm.mjs), nao e fonte.
+/public/zxing_reader.wasm
+
+certificates

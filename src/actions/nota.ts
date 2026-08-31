@@ -6,8 +6,14 @@ import { extrairNota } from '@/lib/nf'
 import { agruparLinhas, type LinhaConferencia } from '@/lib/nf/agrupar'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
 import type { CabecalhoNota } from '@/lib/nf/cabecalho'
-import { lerConfiguracoes } from '@/actions/estoque'
 import { sugerirParecido, normalizar } from '@/lib/texto'
+
+/**
+ * De onde saiu o nome da marca, do sinal mais forte para o mais fraco. A tela
+ * de confirmação usa isso para decidir o que pré-preencher: 'razao-social' é
+ * palpite fraco e entra apenas como sugestão oferecida, nunca já no campo.
+ */
+export type OrigemMarca = 'cnpj' | 'catalogo' | 'email' | 'razao-social'
 
 export type AnaliseNota = {
   cabecalho: CabecalhoNota
@@ -16,10 +22,19 @@ export type AnaliseNota = {
   jaImportada: boolean
   marcaId: string | null
   marcaNome: string | null
+  origemMarca: OrigemMarca | null
 }
 
 const TAMANHO_MAXIMO = 10 * 1024 * 1024 // 10 MB
 const MAXIMO_ARQUIVOS = 10
+
+const TIPOS_ACEITOS = new Set(['application/pdf', 'text/xml', 'application/xml'])
+
+// O iPhone manda XML com `type` vazio, então a extensão é a segunda chance. A
+// checagem real do conteúdo acontece em extrairNota, pela assinatura do arquivo.
+function formatoAceito(arquivo: File): boolean {
+  return TIPOS_ACEITOS.has(arquivo.type) || /\.(pdf|xml)$/i.test(arquivo.name)
+}
 
 /**
  * Uma compra costuma chegar como duas ou três notas, então o upload aceita
@@ -32,13 +47,15 @@ export async function analisarNotas(
 ): Promise<{ analises?: AnaliseNota[]; erro?: string }> {
   const arquivos = formData.getAll('arquivos').filter((a): a is File => a instanceof File)
 
-  if (arquivos.length === 0) return { erro: 'Anexe o PDF da nota.' }
+  if (arquivos.length === 0) return { erro: 'Anexe o PDF ou o XML da nota.' }
   if (arquivos.length > MAXIMO_ARQUIVOS) {
     return { erro: `No máximo ${MAXIMO_ARQUIVOS} arquivos por vez.` }
   }
 
   for (const arquivo of arquivos) {
-    if (arquivo.type !== 'application/pdf') return { erro: `"${arquivo.name}" não é um PDF.` }
+    if (!formatoAceito(arquivo)) {
+      return { erro: `"${arquivo.name}" não é um PDF nem um XML de nota.` }
+    }
     if (arquivo.size > TAMANHO_MAXIMO) return { erro: `"${arquivo.name}" passa de 10 MB.` }
   }
 
@@ -60,16 +77,16 @@ export async function analisarNotas(
 }
 
 async function analisarUm(
-  pdf: Uint8Array,
+  bytes: Uint8Array,
 ): Promise<{ analise?: AnaliseNota; erro?: string }> {
   const supabase = await criarClienteServidor()
 
   let extracao
   try {
-    extracao = await extrairNota(pdf)
+    extracao = await extrairNota(bytes)
   } catch (e) {
     console.error('analisarUm/extrairNota:', e)
-    return { erro: 'Não foi possível ler o PDF. Lance a mercadoria manualmente.' }
+    return { erro: 'Não foi possível ler o arquivo. Lance a mercadoria manualmente.' }
   }
 
   if (extracao.itens.length === 0) {
@@ -87,10 +104,9 @@ async function analisarUm(
     jaImportada = (count ?? 0) > 0
   }
 
-  const [{ data: tiposBrutos }, { data: marcas }, config] = await Promise.all([
+  const [{ data: tiposBrutos }, { data: marcas }] = await Promise.all([
     supabase.from('tipos_peca').select('id, nome, aliases'),
     supabase.from('marcas').select('id, nome, cnpj_emitente'),
-    lerConfiguracoes(),
   ])
 
   const tipos = (tiposBrutos ?? []) as TipoComAliases[]
@@ -113,6 +129,14 @@ async function analisarUm(
 
   const marca = porCnpj ?? porNome ?? null
 
+  const origemMarca: OrigemMarca | null = porCnpj
+    ? 'cnpj'
+    : porNome
+      ? 'catalogo'
+      : sugerida
+        ? (extracao.cabecalho.marcaConfiavel ? 'email' : 'razao-social')
+        : null
+
   return {
     analise: {
       cabecalho: extracao.cabecalho,
@@ -120,7 +144,8 @@ async function analisarUm(
       jaImportada,
       marcaId: marca?.id ?? null,
       marcaNome: marca?.nome ?? extracao.cabecalho.marcaSugerida ?? null,
-      linhas: agruparLinhas(extracao.itens, tipos, config.margemPadrao, config.arredondamento),
+      origemMarca,
+      linhas: agruparLinhas(extracao.itens, tipos),
     },
   }
 }
@@ -132,13 +157,15 @@ export type LinhaFinal = {
   preco: number
   custo: number | null
   origem: string
+  modelo: string | null
+  codigosBarras: string[]
 }
 
 /**
  * Grava a nota conferida no estoque numa transação só (RPC `importar_nota`):
  * ou todas as linhas entram, ou nenhuma entra. O CNPJ só é gravado na marca se
  * ela ainda não tinha um — é o que faz a próxima nota do mesmo emitente
- * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ.
+ * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ. 
  */
 export async function importarNota(
   marcaId: string,
@@ -164,6 +191,8 @@ export async function importarNota(
       preco: l.preco,
       custo: l.custo,
       origem: l.origem,
+      modelo: l.modelo,
+      codigos_barras: l.codigosBarras,
     })),
   })
 

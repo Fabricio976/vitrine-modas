@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { Doca } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 import { inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior } from '@/lib/mes'
 import { resumoDoMes, vendasPorDia, receitaPorMarca, type ResumoMes } from '@/actions/relatorios'
@@ -37,12 +38,12 @@ export default function PaginaPainel() {
   const mesIso = inicioDoMesNaLoja()
   const mesAnteriorIso = mesAnterior(mesIso)
 
-  const { data: resumoAtual, isLoading: l1 } = useSWR(chaves.painelResumo(mesIso), () => resumoDoMes(mesIso))
-  const { data: resumoAnterior, isLoading: l2 } = useSWR(chaves.painelResumo(mesAnteriorIso), () => resumoDoMes(mesAnteriorIso))
-  const { data: diario = [], isLoading: l3 } = useSWR(chaves.painelDiario(), () => vendasPorDia(14))
-  const { data: vendasDoMes = [], isLoading: l4 } = useSWR(chaves.diaVendasDoMes(mesIso), () => listarVendasDoMes(mesIso))
-  const { data: porMarca = [], isLoading: l5 } = useSWR(chaves.painelPorMarca(mesIso), () => receitaPorMarca(mesIso))
-  
+  const { data: resumoAtual, isLoading: l1, error: e1 } = useSWR(chaves.painelResumo(mesIso), () => resumoDoMes(mesIso))
+  const { data: resumoAnterior, isLoading: l2, error: e2 } = useSWR(chaves.painelResumo(mesAnteriorIso), () => resumoDoMes(mesAnteriorIso))
+  const { data: diario = [], isLoading: l3, error: e3 } = useSWR(chaves.painelDiario(), () => vendasPorDia(14))
+  const { data: vendasDoMes = [], isLoading: l4, error: e4 } = useSWR(chaves.diaVendasDoMes(mesIso), () => listarVendasDoMes(mesIso))
+  const { data: porMarca = [], isLoading: l5, error: e5 } = useSWR(chaves.painelPorMarca(mesIso), () => receitaPorMarca(mesIso))
+
   const qtdVendas = vendasDoMes.filter((v) => v.status === 'concluida').length
 
   const mesesIso: string[] = []
@@ -52,18 +53,30 @@ export default function PaginaPainel() {
     cursor = mesAnterior(cursor)
   }
 
-  const { data: resumosEvolucao, isLoading: l6 } = useSWR(
+  const { data: resumosEvolucao, isLoading: l6, error: e6 } = useSWR(
     chaves.painelEvolucao(mesesIso),
     () => Promise.all(mesesIso.map((m) => resumoDoMes(m))),
   )
   const meses: MesEvolucao[] = mesesIso.map((m, i) => ({ mesIso: m, resumo: resumosEvolucao?.[i] ?? null }))
 
   const carregando = l1 || l2 || l3 || l4 || l5 || l6
+  const erroCarregamento = e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6
+
+  if (erroCarregamento) {
+    return (
+      <div className="tela-app">
+        <div className="corpo justify-center">
+          <AvisoErro mensagem={erroCarregamento.message} />
+        </div>
+        <Doca />
+      </div>
+    )
+  }
 
   if (carregando) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <Carregando />
         </div>
         <Doca />
@@ -199,11 +212,11 @@ export default function PaginaPainel() {
               </div>
               <div className="glegenda">
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--dado)' }} />
+                  <span className="amostra bg-dado" />
                   lucro
                 </span>
                 <span className="chave">
-                  <span className="amostra" style={{ background: 'var(--trilho)' }} />
+                  <span className="amostra bg-trilho" />
                   custo
                 </span>
               </div>
@@ -213,7 +226,7 @@ export default function PaginaPainel() {
               <div className="aviso atencao">
                 <span className="icone">!</span>
                 <span>
-                  <strong style={{ display: 'inline' }}>{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
+                  <strong className="inline">{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
                   outros: mesma venda, mais desconto dado.
                 </span>
               </div>

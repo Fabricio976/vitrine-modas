@@ -14,8 +14,9 @@ export type Devedor = {
 }
 
 /**
- * Quem está devendo, da dívida MAIS ANTIGA para a mais nova — não da maior
- * para a menor. Dívida velha é a que costuma virar prejuízo.
+ * Quem está devendo, da dívida MAIS ANTIGA para a mais nova
+ * 
+ * Dívida velha é a que costuma virar prejuízo.
  */
 export async function listarDevedores(): Promise<Devedor[]> {
   const supabase = await criarClienteServidor()
@@ -27,7 +28,7 @@ export async function listarDevedores(): Promise<Devedor[]> {
 
   if (error) {
     console.error('listarDevedores:', error.message)
-    return []
+    throw new Error('Não foi possível carregar quem está devendo.')
   }
 
   const hoje = Date.now()
@@ -49,8 +50,7 @@ export type LancamentoFiado = {
   descricao: string
   detalhe: string
   valor: number
-  /** true = pagamento (abate a dívida); false = compra (soma). */
-  abate: boolean
+  abate: boolean // true = pagamento (abate a dívida); false = compra (soma). 
 }
 
 export async function extratoDoCliente(clienteId: string): Promise<LancamentoFiado[]> {
@@ -75,8 +75,14 @@ export async function extratoDoCliente(clienteId: string): Promise<LancamentoFia
       .eq('cliente_id', clienteId),
   ])
 
-  if (compras.error) console.error('extratoDoCliente/compras:', compras.error.message)
-  if (pagamentos.error) console.error('extratoDoCliente/pagamentos:', pagamentos.error.message)
+  if (compras.error) {
+    console.error('extratoDoCliente/compras:', compras.error.message)
+    throw new Error('Não foi possível carregar o extrato do cliente.')
+  }
+  if (pagamentos.error) {
+    console.error('extratoDoCliente/pagamentos:', pagamentos.error.message)
+    throw new Error('Não foi possível carregar o extrato do cliente.')
+  }
 
   type CompraBruta = {
     valor: number

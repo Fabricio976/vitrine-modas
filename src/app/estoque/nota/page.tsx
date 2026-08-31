@@ -7,13 +7,27 @@ import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import { useRouter } from 'next/navigation'
 import { IconeDocumento, IconeCheck, IconeSetaEsquerda } from '@/components/Icones'
+import { AvisoErro } from '@/components/AvisoErro'
 import { normalizar } from '@/lib/texto'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
 import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/formatar'
+import { arredondarPreco, calcularPrecoVenda, custoComImposto } from '@/lib/preco'
 
 function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+/**
+ * Lê um percentual digitado, aceitando vírgula.
+ *
+ * Campo vazio ou rabisco vira 0 — que aqui significa "não acrescenta nada",
+ * um estado legítimo, e não um erro escondido: quem valida se a nota pode ser
+ * confirmada é `confirmar()`, olhando o preço final de cada linha.
+ */
+function percentual(texto: string): number {
+  const n = Number(texto.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 /** Junta o que o SWR já sabe com o que o assistente acabou de criar nesta sessão do wizard, sem duplicar. */
@@ -30,10 +44,12 @@ type LinhaEditavel = {
   termoTipo: string
   tipoEraDesconhecido: boolean
   tamanho: string | null
+  modelo: string | null
   quantidade: number
   preco: number
   custo: number
   origens: string[]
+  codigosBarras: string[]
 }
 
 export default function PaginaNota() {
@@ -50,12 +66,19 @@ export default function PaginaNota() {
   const [linhas, setLinhas] = useState<LinhaEditavel[]>([])
   const [marcaId, setMarcaId] = useState<string | null>(null)
   const [marcaTexto, setMarcaTexto] = useState('')
+  const [marcaConfirmada, setMarcaConfirmada] = useState(false)
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
-  const { data: swrMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
-  const { data: swrTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
+  // Percentuais desta nota, como texto para o campo poder ficar vazio: enquanto
+  // não são informados, o preço mostrado é o próprio custo da nota.
+  const [imposto, setImposto] = useState('')
+  const [margem, setMargem] = useState('')
+
+  const { data: swrMarcas, error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
+  const { data: swrTipos, error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
+  const erroCarregamentoCatalogo = erroMarcas ?? erroTipos
 
   const marcas = useMemo(() => mesclar(swrMarcas ?? [], marcasNovas), [swrMarcas, marcasNovas])
   const tipos = useMemo(() => mesclar(swrTipos ?? [], tiposNovos), [swrTipos, tiposNovos])
@@ -65,8 +88,16 @@ export default function PaginaNota() {
   function carregarNaTela(a: AnaliseNota) {
     setErro(null)
     setSugestaoMarca(null)
+    setMarcaConfirmada(false)
     setMarcaId(a.marcaId)
-    setMarcaTexto(a.marcaNome ?? '')
+    // Cada nota tem seus próprios percentuais: a antecipação depende da UF do
+    // emitente e a margem é decisão de quem está conferindo.
+    setImposto('')
+    setMargem('')
+    // Palpite tirado da razão social fica de fora do campo: ele acerta por
+    // coincidência ("ONDAS IND.E COM." vende como Greenish) e um campo já
+    // preenchido convida a confirmar no automático.
+    setMarcaTexto(a.origemMarca === 'razao-social' ? '' : (a.marcaNome ?? ''))
     setLinhas(
       a.linhas.map((l) => ({
         chave: l.chave,
@@ -75,10 +106,13 @@ export default function PaginaNota() {
         termoTipo: l.termoTipo,
         tipoEraDesconhecido: l.tipoId === null,
         tamanho: l.tamanho,
+        modelo: l.modelo,
         quantidade: l.quantidade,
-        preco: l.precoSugerido,
+        // Sem imposto nem margem ainda: o preço nasce igual ao custo da nota.
+        preco: l.custoUnitario,
         custo: l.custoUnitario,
         origens: l.origens,
+        codigosBarras: l.codigosBarras,
       })),
     )
   }
@@ -105,6 +139,29 @@ export default function PaginaNota() {
 
   function atualizarLinha(chave: string, campo: keyof LinhaEditavel, valor: unknown) {
     setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, [campo]: valor } : l)))
+  }
+
+  /**
+   * Repreça todas as linhas a partir do custo da nota.
+   *
+   * Recalcula tudo, inclusive linhas que já tinham preço digitado à mão: mexer
+   * no percentual é declarar que a regra da nota inteira mudou. Com os dois
+   * campos vazios o preço volta a ser o próprio custo, sem arredondar — é o
+   * valor que está na nota, e é o que se espera ver ao abrir a conferência.
+   */
+  function repricar(textoImposto: string, textoMargem: string) {
+    const impostoNum = percentual(textoImposto)
+    const margemNum = percentual(textoMargem)
+    const semRegra = textoImposto.trim() === '' && textoMargem.trim() === ''
+
+    setLinhas((ls) =>
+      ls.map((l) => ({
+        ...l,
+        preco: semRegra
+          ? l.custo
+          : calcularPrecoVenda(custoComImposto(l.custo, impostoNum), margemNum),
+      })),
+    )
   }
 
   async function tentarResolverMarca(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
@@ -150,6 +207,7 @@ export default function PaginaNota() {
     setSugestaoMarca(null)
     setMarcaTexto(resolvidoNome)
     setMarcaId(resolvidoId)
+    setMarcaConfirmada(true)
     setEnviando(false)
   }
 
@@ -171,12 +229,8 @@ export default function PaginaNota() {
     setEnviando(true)
 
     // Termos que a nota trouxe e o dicionário não conhecia são resolvidos aqui
-    // — cria o tipo se for mesmo novo, acha se o texto já bate com um
-    // existente — e ensinados ao dicionário uma vez, para a próxima nota
-    // resolver sozinha. `resolvidosNesteLote` acompanha o laço à parte do
-    // state: o state só atualiza no próximo render, e várias linhas com o
-    // mesmo termo novo (ex. 3 linhas de "Balaclava") resolveriam cada uma
-    // achando `tipos` ainda desatualizado, duplicando a entrada.
+    // cria o tipo se for mesmo novo, acha se o texto já bate com um
+    // existente e ensinados ao dicionário uma vez, para a próxima nota resolver sozinha
     const resolvidosNesteLote = new Map<string, TipoPeca>()
     const linhasResolvidas: (LinhaEditavel & { tipoId: string })[] = []
 
@@ -215,9 +269,16 @@ export default function PaginaNota() {
         tipoId: l.tipoId,
         tamanho: l.tamanho,
         quantidade: l.quantidade,
-        preco: l.preco,
-        custo: l.custo || null,
+        // Rede de segurança: preço sempre fechado, mesmo que a linha tenha
+        // sido editada à mão sem passar pelo onBlur (ex.: setinha do campo
+        // numérico mexendo em centavos, um clique por fora do teclado).
+        preco: arredondarPreco(l.preco),
+        // O custo gravado é o real: o da nota mais o imposto pago por fora.
+        // É esse número que faz o relatório de lucro dizer a verdade.
+        custo: l.custo ? custoComImposto(l.custo, percentual(imposto)) : null,
         origem: l.origens.join(' | '),
+        modelo: l.modelo,
+        codigosBarras: l.codigosBarras,
       })),
       analise?.cabecalho.chaveAcesso ?? null,
       analise?.cabecalho.cnpj ?? null,
@@ -241,7 +302,6 @@ export default function PaginaNota() {
     router.push('/estoque')
   }
 
-  // ===================== D1 — anexar =====================
   if (!analise) {
     return (
       <div className="tela-app">
@@ -252,22 +312,26 @@ export default function PaginaNota() {
           <span className="titulo">Entrada por nota</span>
         </div>
         <div className="corpo">
-          <label className="solta" style={{ cursor: 'pointer', display: 'block' }}>
+          <label className="solta cursor-pointer block">
             <input
               type="file"
-              accept="application/pdf"
+              accept="application/pdf,text/xml,application/xml,.pdf,.xml"
               multiple
               hidden
               onChange={(e) => setArquivos(Array.from(e.target.files ?? []))}
             />
-            <span className="glifo" style={{ fontSize: 32, color: 'var(--txt3)', display: 'inline-flex' }}>
+            <span className="glifo text-[32px] text-txt3 inline-flex">
               <IconeDocumento width={32} height={32} />
             </span>
-            <div style={{ fontWeight: 700, color: 'var(--txt)', marginTop: 10, fontSize: 16.5 }}>
-              Anexar PDF das notas
+            <div className="font-bold text-txt mt-2.5 text-[16.5px]">
+              Anexar PDF ou XML das notas
             </div>
-            <div style={{ fontSize: 13.5, marginTop: 3 }}>Pode mandar mais de uma de uma vez</div>
+            <div className="text-[13.5px] mt-[3px]">Pode mandar mais de uma de uma vez</div>
           </label>
+
+          {erroCarregamentoCatalogo && (
+            <AvisoErro mensagem={`${erroCarregamentoCatalogo.message} Marcas e tipos de peça podem não aparecer ao conferir a nota.`} />
+          )}
 
           {arquivos.length > 0 && (
             <div className="cartao lista">
@@ -302,15 +366,20 @@ export default function PaginaNota() {
     )
   }
 
-  // ===================== D3 — marca não identificada =====================
-  if (!marcaId) {
+  // Passo obrigatório, mesmo com a marca já reconhecida pelo CNPJ. A nota
+  // inteira entra no estoque sob esta marca, e desfazer isso depois é caro
+  // perto do clique que custa aqui
+  if (!marcaConfirmada) {
+    const origem = analise.origemMarca
+    const sugestaoFraca = origem === 'razao-social' ? analise.marcaNome : null
+
     return (
       <div className="tela-app">
         <div className="topo">
           <button className="voltar" onClick={() => router.push('/estoque')}>
             <IconeSetaEsquerda width={20} height={20} />
           </button>
-          <span className="titulo">Conferir</span>
+          <span className="titulo">Conferir a marca</span>
           {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
         </div>
         <div className="corpo">
@@ -322,15 +391,38 @@ export default function PaginaNota() {
             </div>
           )}
 
-          <div className="aviso atencao">
-            <span className="icone">?</span>
-            <span>
-              <strong>Não identifiquei a marca</strong>
-              {analise.cabecalho.emitente
-                ? `O emitente é "${analise.cabecalho.emitente}". Qual marca é essa?`
-                : 'Qual marca é essa?'}
-            </span>
-          </div>
+          {origem === 'cnpj' ? (
+            <div className="aviso ok">
+              <span className="icone">
+                <IconeCheck width={12} height={12} />
+              </span>
+              <span>
+                <strong>Já conheço esta empresa</strong>
+                Nas notas anteriores dela você lançou como{' '}
+                <strong className="inline">{analise.marcaNome}</strong>. Confere?
+              </span>
+            </div>
+          ) : origem === 'catalogo' || origem === 'email' ? (
+            <div className="aviso atencao">
+              <span className="icone">?</span>
+              <span>
+                <strong>Confira a marca antes de lançar</strong>
+                {origem === 'email'
+                  ? 'Deduzi pelo e-mail impresso na nota. Se não for essa, corrija abaixo.'
+                  : 'Esse nome já existe no seu catálogo. Se não for essa marca, corrija abaixo.'}
+              </span>
+            </div>
+          ) : (
+            <div className="aviso atencao">
+              <span className="icone">?</span>
+              <span>
+                <strong>Não identifiquei a marca</strong>
+                {analise.cabecalho.emitente
+                  ? `Quem emitiu foi "${analise.cabecalho.emitente}" — essa é a razão social, que muitas vezes não é o nome da marca. Qual marca é essa?`
+                  : 'A nota não diz sob qual marca esta empresa vende. Qual marca é essa?'}
+              </span>
+            </div>
+          )}
 
           <div className="campo">
             <label>Marca</label>
@@ -345,23 +437,30 @@ export default function PaginaNota() {
             />
           </div>
 
+          {sugestaoFraca && marcaTexto.trim() === '' && (
+            <button
+              className="botao vazado menor"
+              onClick={() => setMarcaTexto(sugestaoFraca)}
+            >
+              Usar &ldquo;{sugestaoFraca}&rdquo; da razão social
+            </button>
+          )}
+
           {sugestaoMarca && (
             <div className="cartao ouro">
-              <div style={{ fontSize: 14.5, color: 'var(--ouro-claro)', fontWeight: 500 }}>
-                Você quis dizer <strong style={{ display: 'inline' }}>{sugestaoMarca.nome}</strong>?
+              <div className="text-[14.5px] text-ouro-claro font-medium">
+                Você quis dizer <strong className="inline">{sugestaoMarca.nome}</strong>?
               </div>
-              <div style={{ display: 'flex', gap: 9, marginTop: 13 }}>
+              <div className="flex gap-[9px] mt-[13px]">
                 <button
-                  className="botao menor"
-                  style={{ flex: 1 }}
+                  className="botao menor flex-1"
                   disabled={enviando}
                   onClick={() => tentarResolverMarca({ sugestaoEscolhida: sugestaoMarca })}
                 >
                   Sim, é essa
                 </button>
                 <button
-                  className="botao vazado menor"
-                  style={{ flex: 1 }}
+                  className="botao vazado menor flex-1"
                   disabled={enviando}
                   onClick={() => tentarResolverMarca({ forcarNovaMarca: true })}
                 >
@@ -384,7 +483,7 @@ export default function PaginaNota() {
             </button>
           )}
 
-          {analise.cabecalho.cnpj && (
+          {analise.cabecalho.cnpj && origem !== 'cnpj' && (
             <div className="aviso ok">
               <span className="icone">
                 <IconeCheck width={12} height={12} />
@@ -397,7 +496,6 @@ export default function PaginaNota() {
     )
   }
 
-  // ===================== D2 — conferência =====================
   const totalPecas = linhas.reduce((s, l) => s + l.quantidade, 0)
   const totalCusto = linhas.reduce((s, l) => s + l.custo * l.quantidade, 0)
   const divergencia = analise.cabecalho.valorTotal !== null ? Math.abs(totalCusto - analise.cabecalho.valorTotal) : 0
@@ -435,25 +533,74 @@ export default function PaginaNota() {
           </div>
         )}
 
-        <div className="cartao" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div className="cartao flex justify-between items-center gap-2.5">
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16.5 }}>{marcaTexto}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--txt3)', marginTop: 2 }}>
+            <div className="font-bold text-[16.5px]">{marcaTexto}</div>
+            <div className="text-[12.5px] text-txt3 mt-0.5">
               {linhas.length} linha{linhas.length === 1 ? '' : 's'} · {totalPecas} peça{totalPecas === 1 ? '' : 's'} · R${' '}
               {formatarReal(totalCusto)}
             </div>
           </div>
-          <span className="chip ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <button
+            className="chip ok inline-flex items-center gap-1 cursor-pointer"
+            onClick={() => setMarcaConfirmada(false)}
+            title="Trocar a marca desta nota"
+          >
             marca <IconeCheck width={11} height={11} />
-          </span>
+          </button>
+        </div>
+
+        <div className="cartao flex flex-col gap-2">
+          <div className="text-xs text-txt3">
+            Preço de venda de todas as linhas
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="campo">
+              <label>Imposto por fora %</label>
+              <input
+                className="entrada text-center"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={imposto}
+                onChange={(e) => {
+                  setImposto(e.target.value)
+                  repricar(e.target.value, margem)
+                }}
+                placeholder="0"
+              />
+            </div>
+            <div className="campo">
+              <label>Margem %</label>
+              <input
+                className="entrada text-center"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={margem}
+                onChange={(e) => {
+                  setMargem(e.target.value)
+                  repricar(imposto, e.target.value)
+                }}
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <div className="text-xs text-txt3">
+            {imposto.trim() === '' && margem.trim() === ''
+              ? 'Sem percentual: o preço abaixo é o custo que veio da nota.'
+              : `Custo + ${percentual(imposto)}% de imposto, com ${percentual(margem)}% de margem, arredondado para múltiplo de 5.`}
+          </div>
         </div>
 
         <div className="passo">Viraram {linhas.length} linha{linhas.length === 1 ? '' : 's'} de estoque</div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="flex flex-col gap-2.5">
           {linhas.map((l) => (
-            <div className="cartao" key={l.chave} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 12, color: 'var(--txt3)' }}>{l.origens.join(' · ')}</div>
+            <div className="cartao flex flex-col gap-2" key={l.chave}>
+              <div className="text-xs text-txt3">{l.origens.join(' · ')}</div>
 
               {l.tipoEraDesconhecido && (
                 <div className="campo">
@@ -477,12 +624,11 @@ export default function PaginaNota() {
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.7fr 1fr', gap: 8 }}>
+              <div className="grid grid-cols-[1fr_0.7fr_1fr] gap-2">
                 <div className="campo">
                   <label>Tamanho</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     value={l.tamanho ?? ''}
                     onChange={(e) => atualizarLinha(l.chave, 'tamanho', e.target.value.toUpperCase() || null)}
                     placeholder="sem tam."
@@ -491,8 +637,7 @@ export default function PaginaNota() {
                 <div className="campo">
                   <label>Peças</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     type="number"
                     min={1}
                     step={1}
@@ -503,13 +648,16 @@ export default function PaginaNota() {
                 <div className="campo">
                   <label>Preço venda</label>
                   <input
-                    className="entrada"
-                    style={{ padding: '9px 10px', textAlign: 'center' }}
+                    className="entrada px-[10px] py-[9px] text-center"
                     type="number"
                     min={0}
                     step="0.01"
                     value={l.preco}
                     onChange={(e) => atualizarLinha(l.chave, 'preco', Number(e.target.value.replace(',', '.')) || 0)}
+                    onBlur={(e) => {
+                      const digitado = Number(e.target.value.replace(',', '.')) || 0
+                      if (digitado > 0) atualizarLinha(l.chave, 'preco', arredondarPreco(digitado))
+                    }}
                   />
                 </div>
               </div>
@@ -522,7 +670,7 @@ export default function PaginaNota() {
             <span className="icone">!</span>
             <span>
               O custo somado não bate com o total da nota — diferença de{' '}
-              <strong style={{ display: 'inline' }}>R$ {formatarReal(divergencia)}</strong>. Confira as quantidades.
+              <strong className="inline">R$ {formatarReal(divergencia)}</strong>. Confira as quantidades.
             </span>
           </div>
         )}

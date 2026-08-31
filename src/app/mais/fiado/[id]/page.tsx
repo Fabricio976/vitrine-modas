@@ -9,16 +9,18 @@ import { extratoDoCliente, receberPagamento, listarDevedores } from '@/actions/f
 import { formatarReal } from '@/lib/formatar'
 import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
+import { AvisoErro } from '@/components/AvisoErro'
 
 export default function PaginaClienteFiado() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
 
-  const { data: devedores, isLoading: l1 } = useSWR(chaves.fiadoDevedores(), listarDevedores)
-  const { data: extrato = [], isLoading: l2 } = useSWR(chaves.fiadoExtrato(id), () => extratoDoCliente(id))
-  
+  const { data: devedores, isLoading: l1, error: erroDevedores } = useSWR(chaves.fiadoDevedores(), listarDevedores)
+  const { data: extrato = [], isLoading: l2, error: erroExtrato } = useSWR(chaves.fiadoExtrato(id), () => extratoDoCliente(id))
+
   const cliente = devedores?.find((d) => d.id === id) ?? null
   const carregando = l1 || l2
+  const erroCarregamento = erroDevedores ?? erroExtrato
   
   const [recebendo, setRecebendo] = useState(false)
   const [valor, setValor] = useState('')
@@ -48,8 +50,24 @@ export default function PaginaClienteFiado() {
   if (carregando) {
     return (
       <div className="tela-app">
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <Carregando />
+        </div>
+      </div>
+    )
+  }
+
+  if (erroCarregamento) {
+    return (
+      <div className="tela-app">
+        <div className="topo">
+          <button className="voltar" onClick={() => router.push('/mais/fiado')}>
+            <IconeSetaEsquerda width={20} height={20} />
+          </button>
+          <span className="titulo">Erro</span>
+        </div>
+        <div className="corpo">
+          <AvisoErro mensagem={erroCarregamento.message} />
         </div>
       </div>
     )
@@ -64,7 +82,7 @@ export default function PaginaClienteFiado() {
           </button>
           <span className="titulo">Sem dívida</span>
         </div>
-        <div className="corpo" style={{ justifyContent: 'center' }}>
+        <div className="corpo justify-center">
           <div className="miolo-vazio">
             <div className="destaque">Esta pessoa não deve nada</div>
           </div>

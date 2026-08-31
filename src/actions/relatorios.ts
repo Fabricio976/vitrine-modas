@@ -28,7 +28,10 @@ export async function resumoDoMes(mesIso?: string): Promise<ResumoMes | null> {
   const { data, error } = await supabase
     .from('vw_vendas_mes').select('*').eq('mes', mesIso ?? inicioDoMesNaLoja()).maybeSingle()
 
-  if (error) console.error('resumoDoMes:', error.message)
+  if (error) {
+    console.error('resumoDoMes:', error.message)
+    throw new Error('Não foi possível carregar o resumo do mês.')
+  }
   if (!data) return null
 
   return {
@@ -45,10 +48,15 @@ export async function resumoDoMes(mesIso?: string): Promise<ResumoMes | null> {
 
 export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('vw_receita_marca').select('marca, receita, pecas')
     .eq('mes', mesIso ?? inicioDoMesNaLoja())
     .order('receita', { ascending: false })
+
+  if (error) {
+    console.error('receitaPorMarca:', error.message)
+    throw new Error('Não foi possível carregar a receita por marca.')
+  }
 
   return (data ?? []).map((r) => ({
     marca: r.marca,
@@ -57,10 +65,14 @@ export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> 
   }))
 }
 
-/** Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item. */
+// Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item
 export async function maisVendidos(limite = 10): Promise<MarcaMaisVendida[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase.from('vw_mais_vendidos').select('marca, vendidas, receita')
+  const { data, error } = await supabase.from('vw_mais_vendidos').select('marca, vendidas, receita')
+  if (error) {
+    console.error('maisVendidos:', error.message)
+    throw new Error('Não foi possível carregar os mais vendidos.')
+  }
 
   const porMarca = new Map<string, MarcaMaisVendida>()
   for (const r of data ?? []) {
@@ -75,17 +87,25 @@ export async function maisVendidos(limite = 10): Promise<MarcaMaisVendida[]> {
     .slice(0, limite)
 }
 
-export async function estoqueParado(diasMinimos = 60): Promise<ItemParado[]> {
+export async function estoqueParado(diasMinimos = 60, diasMinimosCadastro = 30): Promise<ItemParado[]> {
   const supabase = await criarClienteServidor()
-  const { data } = await supabase.from('vw_estoque_parado').select('*')
+  const { data, error } = await supabase.from('vw_estoque_parado').select('*')
+  if (error) {
+    console.error('estoqueParado:', error.message)
+    throw new Error('Não foi possível carregar o estoque parado.')
+  }
 
-  // Peça que nunca vendeu também está parada, e é o caso mais interessante:
-  // significa que a loja comprou algo que ninguém quis, não que um bom vendedor
-  // esfriou. `dias_sem_venda` é null nesses, então o filtro precisa deixar passar.
+  // Peça que nunca vendeu também está parada — mas só depois de já ter tido
+  // tempo de vender. dias_sem_venda é null tanto pra "acabou de chegar" quanto
+  // pra "ninguém quis"; sem olhar dias_desde_cadastro, os dois casos eram
+  // indistinguíveis e toda peça nova entrava direto na lista de parado.
+  // Peça que já vendeu e parou segue pela regra de sempre (dias_sem_venda).
   // Linha zerada fica de fora aqui — nada está encalhado se nada sobrou.
   return (data ?? [])
     .filter((r) => Number(r.saldo) > 0)
-    .filter((r) => r.dias_sem_venda === null || Number(r.dias_sem_venda) >= diasMinimos)
+    .filter((r) => r.dias_sem_venda === null
+      ? Number(r.dias_desde_cadastro) >= diasMinimosCadastro
+      : Number(r.dias_sem_venda) >= diasMinimos)
     .map((r) => ({
       marca: r.marca, tipo: r.tipo, tamanho: r.tamanho,
       preco: Number(r.preco_venda), saldo: Number(r.saldo),
@@ -94,29 +114,9 @@ export async function estoqueParado(diasMinimos = 60): Promise<ItemParado[]> {
     .sort((a, b) => (b.diasSemVenda ?? Infinity) - (a.diasSemVenda ?? Infinity))
 }
 
-export async function estoqueBaixo(): Promise<ItemParado[]> {
-  const supabase = await criarClienteServidor()
-
-  const [{ data: config }, { data }] = await Promise.all([
-    supabase.from('configuracoes').select('estoque_minimo').single(),
-    supabase.from('vw_estoque_parado').select('*'),
-  ])
-
-  const minimo = Number(config?.estoque_minimo ?? 1)
-
-  // Sem filtro de saldo > 0: o que esgotou é justamente o mais urgente de repor.
-  return (data ?? [])
-    .filter((r) => Number(r.saldo) <= minimo)
-    .map((r) => ({
-      marca: r.marca, tipo: r.tipo, tamanho: r.tamanho,
-      preco: Number(r.preco_venda), saldo: Number(r.saldo),
-      diasSemVenda: r.dias_sem_venda === null ? null : Number(r.dias_sem_venda),
-    }))
-}
-
 export type VendaPorDia = { dia: string; total: number }
 
-/** Total vendido por dia, últimos N dias corridos (hoje incluso) — cruza mês quando preciso, ao contrário de `resumoDoMes`. */
+// Total vendido por dia, últimos N dias corridos (hoje incluso) 
 export async function vendasPorDia(dias = 14): Promise<VendaPorDia[]> {
   const supabase = await criarClienteServidor()
   const desde = inicioDoDiaNaLoja(new Date(Date.now() - (dias - 1) * 86_400_000))
@@ -127,7 +127,10 @@ export async function vendasPorDia(dias = 14): Promise<VendaPorDia[]> {
     .eq('status', 'concluida')
     .gte('criado_em', desde)
 
-  if (error) console.error('vendasPorDia:', error.message)
+  if (error) {
+    console.error('vendasPorDia:', error.message)
+    throw new Error('Não foi possível carregar as vendas por dia.')
+  }
 
   const porDia = new Map<string, number>()
   for (const v of (data ?? [])) {

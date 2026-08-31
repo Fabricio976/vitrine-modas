@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import type { Arredondamento } from '@/lib/preco'
 
 export type LinhaEstoque = {
   id: string
   marca: string
   marcaId: string
   tipo: string
+  modelo: string | null
   tamanho: string | null
   preco: number
   saldo: number
@@ -22,23 +22,24 @@ export async function listarEstoque(
 
   let query = supabase
     .from('itens_estoque')
-    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, marcas(id, nome), tipos_peca(nome)')
+    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome)')
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
-  // precisa mostrar a linha zerada, senão um saldo errado fica inalcançável —
-  // o item desaparece exatamente quando alguém precisa corrigi-lo.
+  // precisa mostrar a linha zerada, senão um saldo errado fica inalcançável
   if (!filtro.incluirZerados) query = query.gt('saldo', 0)
-
   if (filtro.marcaId) query = query.eq('marca_id', filtro.marcaId)
   if (filtro.tamanho) query = query.eq('tamanho', filtro.tamanho)
 
   const { data, error } = await query
-  if (error) console.error('listarEstoque:', error.message)
+  if (error) {
+    console.error('listarEstoque:', error.message)
+    throw new Error('Não foi possível carregar o estoque.')
+  }
 
   type Bruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
-    pendente_tamanho: boolean
+    pendente_tamanho: boolean; modelo: string | null
     marcas: { id: string; nome: string }; tipos_peca: { nome: string }
   }
 
@@ -47,6 +48,7 @@ export async function listarEstoque(
     marca: r.marcas.nome,
     marcaId: r.marcas.id,
     tipo: r.tipos_peca.nome,
+    modelo: r.modelo,
     tamanho: r.tamanho,
     preco: Number(r.preco_venda),
     saldo: r.saldo,
@@ -57,7 +59,7 @@ export async function listarEstoque(
 /**
  * Acha a linha de estoque de marca+tipo+tamanho+preço (criando se preciso) e
  * dá entrada, tudo numa RPC só (`entrada_manual_item`, `security definer`).
- * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` — só
+ * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` só
  * essa e as demais funções de escrita conseguem mudar saldo ou custo.
  */
 export async function entradaManual(input: {
@@ -120,6 +122,64 @@ export async function ajustarSaldo(
 }
 
 /**
+ * Corrige o cadastro da peça (marca, tipo, tamanho, preço) sem mexer no
+ * saldo — RPC `security definer` (`editar_item_estoque`). Se a nova
+ * combinação colidir com outra peça já existente, o índice único de
+ * `itens_estoque` bloqueia com unique_violation (23505) em vez de mesclar
+ * silenciosamente; aqui só traduzimos isso para uma mensagem clara.
+ */
+export async function editarItemEstoque(input: {
+  itemId: string
+  marcaId: string
+  tipoId: string
+  tamanho: string | null
+  preco: number
+}): Promise<{ erro?: string }> {
+  if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
+
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('editar_item_estoque', {
+    p_item_id: input.itemId,
+    p_marca_id: input.marcaId,
+    p_tipo_id: input.tipoId,
+    p_tamanho: input.tamanho,
+    p_preco: input.preco,
+  })
+
+  if (error?.code === '23505') {
+    return { erro: 'Já existe uma peça cadastrada com essa marca, tipo, tamanho e preço.' }
+  }
+  if (error) {
+    console.error('editarItemEstoque:', error.message)
+    return { erro: 'Não foi possível salvar as alterações.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
+ * Exclui a peça do cadastro (soft delete via RPC `excluir_item_estoque`):
+ * zera o saldo registrando um ajuste no histórico e marca `ativo = false`.
+ * Funciona mesmo com saldo > 0 — é para consertar um cadastro errado, não
+ * só para peça já zerada.
+ */
+export async function excluirItemEstoque(itemId: string): Promise<{ erro?: string }> {
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('excluir_item_estoque', { p_item_id: itemId })
+
+  if (error) {
+    console.error('excluirItemEstoque:', error.message)
+    return { erro: 'Não foi possível excluir a peça.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
  * Distribui uma linha de "grade sortida" (tamanho pendente) em tamanhos reais.
  *
  * Uma única RPC (`distribuir_tamanhos`), uma única transação: ou toda peça
@@ -160,18 +220,4 @@ export async function distribuirTamanhos(
   revalidatePath('/estoque')
   revalidatePath('/')
   return {}
-}
-
-export async function lerConfiguracoes(): Promise<{
-  margemPadrao: number
-  arredondamento: Arredondamento
-}> {
-  const supabase = await criarClienteServidor()
-  const { data } = await supabase
-    .from('configuracoes').select('margem_padrao, arredondamento').single()
-
-  return {
-    margemPadrao: Number(data?.margem_padrao ?? 120),
-    arredondamento: (data?.arredondamento ?? 'centavo_90') as Arredondamento,
-  }
 }

@@ -1,0 +1,205 @@
+@layer components {
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--sup3);
+  color: var(--txt2);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.chip.ouro {
+  background: var(--ouro-veu);
+  color: var(--ouro);
+}
+.chip.ok {
+  background: var(--ok-veu);
+  color: var(--ok);
+}
+.chip.atencao {
+  background: var(--aten-veu);
+  color: var(--aten);
+}
+.chip.perigo {
+  background: var(--erro-veu);
+  color: var(--erro);
+}
+
+.badge-tamanho {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 50%;
+  background: var(--sup3);
+  color: var(--txt2);
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.aviso {
+  display: flex;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  background: var(--sup2);
+  border: 1px solid var(--fio);
+}
+.aviso .icone {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.aviso .icone svg {
+  width: 12px;
+  height: 12px;
+}
+.aviso strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 700;
+}
+.aviso strong.inline {
+  display: inline;
+  margin-bottom: 0;
+}
+.aviso.ouro {
+  background: var(--ouro-veu);
+  border-color: rgba(192, 154, 87, 0.28);
+  color: var(--ouro-claro);
+}
+.aviso.ouro .icone {
+  background: var(--ouro);
+  color: #221b0c;
+}
+.aviso.ok {
+  background: var(--ok-veu);
+  border-color: rgba(67, 152, 122, 0.3);
+  color: #8fd3b8;
+}
+.aviso.ok .icone {
+  background: var(--ok);
+  color: #04180f;
+}
+.aviso.atencao {
+  background: var(--aten-veu);
+  border-color: rgba(210, 146, 46, 0.3);
+  color: #efc482;
+}
+.aviso.atencao .icone {
+  background: var(--aten);
+  color: #201604;
+}
+.aviso.erro {
+  background: var(--erro-veu);
+  border-color: rgba(221, 90, 85, 0.3);
+  color: #f0a5a2;
+}
+.aviso.erro .icone {
+  background: var(--erro);
+  color: #2a0c0b;
+}
+
+.miolo-vazio {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 22px 8px;
+  color: var(--txt2);
+  font-size: 13.5px;
+}
+.miolo-vazio .glifo {
+  font-size: 38px;
+  line-height: 1;
+  color: var(--ouro);
+}
+.miolo-vazio .glifo svg {
+  width: 1em;
+  height: 1em;
+}
+.miolo-vazio .destaque {
+  font-family: "Bodoni Moda", Georgia, serif;
+  font-size: 24px;
+  color: var(--txt);
+  font-weight: 500;
+}
+.spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--fio);
+  border-top-color: var(--ouro);
+  border-radius: 50%;
+  animation: girar 0.7s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.progresso {
+  display: flex;
+  gap: 5px;
+}
+.progresso span {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--fio);
+}
+.progresso span.feito {
+  background: var(--ouro);
+}
+
+.solta {
+  border: 1.5px dashed var(--fio);
+  border-radius: 18px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--txt3);
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.ponto-offline {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  display: inline-block;
+}
+
+/* Aviso fixo de sincronizacao offline no topo da tela. */
+.tarja-offline {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--aten);
+  color: #201604;
+}
+
+}

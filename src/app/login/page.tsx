@@ -1,9 +1,11 @@
 'use client'
 
-import { Suspense, useActionState } from 'react'
+import { Suspense, useActionState, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { entrar, type EstadoLogin } from '@/actions/auth'
+import { contarFila } from '@/lib/offline/deposito'
+import { mensagemFilaPendente } from '@/lib/sessao/mensagens'
 
 const ESTADO_INICIAL: EstadoLogin = { erro: '' }
 
@@ -20,30 +22,48 @@ function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
   )
 }
 
+/** A fila vive no IndexedDB, então só dá para ler depois que o componente monta. */
+function AvisoFilaPendente() {
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    contarFila().then((quantidade) => {
+      if (vivo) setAviso(mensagemFilaPendente(quantidade))
+    })
+    return () => { vivo = false }
+  }, [])
+
+  if (!aviso) return null
+
+  return (
+    <div className="aviso atencao">
+      <span className="icone">!</span>
+      <span>{aviso}</span>
+    </div>
+  )
+}
+
 export default function PaginaLogin() {
   const [estado, acao, pendente] = useActionState(entrar, ESTADO_INICIAL)
 
   return (
     <div className="tela-app">
-      <div className="corpo" style={{ justifyContent: 'center', gap: 22, padding: '26px 22px' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+      <div className="corpo justify-center gap-[22px] px-[22px] py-[26px]">
+        <div className="flex justify-center mb-1.5">
           <div
-            style={{
-              width: 104,
-              borderRadius: 18,
-              overflow: 'hidden',
-              boxShadow: '0 8px 26px -8px rgba(0,0,0,.8)',
-            }}
+            className="w-26 rounded-[18px] overflow-hidden shadow-[0_8px_26px_-8px_rgba(0,0,0,0.8)]"
           >
-            <Image src="/logo.png" alt="Vitrine Modas" width={363} height={413} style={{ width: '100%', height: 'auto', display: 'block' }} priority />
+            <Image src="/logo.png" alt="Vitrine Modas" width={363} height={413} className="w-full h-auto block" priority />
           </div>
         </div>
 
         <Suspense fallback={null}>
           <AvisoSessaoExpirada escondido={Boolean(estado.erro)} />
         </Suspense>
+        <AvisoFilaPendente />
 
-        <form action={acao} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <form action={acao} className="flex flex-col gap-[22px]">
           <div className="campo">
             <label htmlFor="email">E-mail</label>
             <input
@@ -81,7 +101,7 @@ export default function PaginaLogin() {
           </button>
         </form>
 
-        <p style={{ fontSize: 13, color: 'var(--txt3)', textAlign: 'center', margin: 0 }}>
+        <p className="text-[13px] text-txt3 text-center m-0">
           Esqueceu a senha? Fale com a dona da loja.
         </p>
       </div>
