@@ -11,6 +11,8 @@ import { Carregando } from '@/components/Carregando'
 import { AvisoErro } from '@/components/AvisoErro'
 import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita, IconeCodigoBarras } from '@/components/Icones'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
+import { CampoComSugestoes } from '@/components/CampoComSugestoes'
+import { Contador } from '@/components/Contador'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { normalizar } from '@/lib/texto'
 import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho, compararTamanhos } from '@/lib/tamanhos'
@@ -343,21 +345,14 @@ function TelaEditarPeca({
   }
 
   // ===== bloco 2: quantidade em estoque =====
-  const [novoSaldo, setNovoSaldo] = useState(String(item.saldo))
+  const [novoSaldo, setNovoSaldo] = useState(item.saldo)
   const [erroSaldo, setErroSaldo] = useState<string | null>(null)
   const [salvandoSaldo, setSalvandoSaldo] = useState(false)
 
-  const numeroSaldo = Number(novoSaldo.replace(',', '.'))
-  const diferenca = Number.isFinite(numeroSaldo) ? numeroSaldo - item.saldo : 0
-
   async function salvarSaldo() {
     setErroSaldo(null)
-    if (!Number.isInteger(numeroSaldo) || numeroSaldo < 0) {
-      setErroSaldo('Informe uma quantidade inteira, maior ou igual a zero.')
-      return
-    }
     setSalvandoSaldo(true)
-    const resultado = await ajustarSaldo(item.id, numeroSaldo, 'Correção de saldo')
+    const resultado = await ajustarSaldo(item.id, novoSaldo, 'Correção de saldo')
     setSalvandoSaldo(false)
     if (resultado.erro) {
       setErroSaldo(resultado.erro)
@@ -407,27 +402,8 @@ function TelaEditarPeca({
           <h4>Quantidade em estoque</h4>
           <div className="campo">
             <label>Quantas tem de verdade na arara?</label>
-            <input
-              className="entrada"
-              type="number"
-              min={0}
-              step={1}
-              value={novoSaldo}
-              onChange={(e) => setNovoSaldo(e.target.value)}
-            />
+            <Contador valor={novoSaldo} minimo={0} onMudar={setNovoSaldo} />
           </div>
-          {diferenca !== 0 && (
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                Vai registrar{' '}
-                <strong className="inline">
-                  {diferenca > 0 ? 'entrada' : 'saída'} de {Math.abs(diferenca)} peça{Math.abs(diferenca) === 1 ? '' : 's'}
-                </strong>{' '}
-                no histórico, com a hora.
-              </span>
-            </div>
-          )}
           {erroSaldo && (
             <div className="aviso erro">
               <span className="icone">!</span>
@@ -441,39 +417,23 @@ function TelaEditarPeca({
 
         <div className="cartao flex flex-col gap-2.5">
           <h4>Corrigir cadastro</h4>
-          <div className="campo">
-            <label>Marca</label>
-            <input
-              className="entrada"
-              list="lista-marcas-editar"
-              value={marcaTexto}
-              onChange={(e) => {
-                setMarcaTexto(e.target.value)
-                setSugestaoMarca(null)
-              }}
-              placeholder="Marca"
-            />
-            <datalist id="lista-marcas-editar">
-              {marcas.map((m) => (
-                <option key={m.id} value={m.nome} />
-              ))}
-            </datalist>
-          </div>
-          <div className="campo">
-            <label>Tipo de peça</label>
-            <input
-              className="entrada"
-              list="lista-tipos-editar"
-              value={tipoTexto}
-              onChange={(e) => setTipoTexto(e.target.value)}
-              placeholder="Camiseta"
-            />
-            <datalist id="lista-tipos-editar">
-              {tipos.map((t) => (
-                <option key={t.id} value={t.nome} />
-              ))}
-            </datalist>
-          </div>
+          <CampoComSugestoes
+            label="Marca"
+            value={marcaTexto}
+            onChange={(v) => {
+              setMarcaTexto(v)
+              setSugestaoMarca(null)
+            }}
+            opcoes={marcas.map((m) => m.nome)}
+            placeholder="Marca"
+          />
+          <CampoComSugestoes
+            label="Tipo de peça"
+            value={tipoTexto}
+            onChange={setTipoTexto}
+            opcoes={tipos.map((t) => t.nome)}
+            placeholder="Camiseta"
+          />
 
           {sugestaoMarca && (
             <div className="aviso atencao">
@@ -600,7 +560,7 @@ function TelaLancarMercadoria({
   const [marcaTexto, setMarcaTexto] = useState('')
   const [tipoTexto, setTipoTexto] = useState('')
   const [tamanho, setTamanho] = useState('')
-  const [quantidade, setQuantidade] = useState('')
+  const [quantidade, setQuantidade] = useState(1)
   const [custo, setCusto] = useState('')
   const [preco, setPreco] = useState('')
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
@@ -609,16 +569,14 @@ function TelaLancarMercadoria({
 
   async function tentarLancar(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
     setErro(null)
-    const quantidadeNum = Number(quantidade.replace(',', '.'))
+    // Peca vinda de bipe ja e uma unidade especifica escaneada — nao pede
+    // quantidade, cada bipe novo e um lancamento novo.
+    const quantidadeNum = codigoPendente ? 1 : quantidade
     const precoNum = Number(preco.replace(',', '.'))
     const custoNum = Number(custo.replace(',', '.'))
 
     if (!marcaTexto.trim() || !tipoTexto.trim()) {
       setErro('Informe marca e tipo de peça.')
-      return
-    }
-    if (!Number.isInteger(quantidadeNum) || quantidadeNum <= 0) {
-      setErro('Quantidade deve ser um número inteiro maior que zero.')
       return
     }
     if (!precoNum || precoNum <= 0) {
@@ -692,6 +650,24 @@ function TelaLancarMercadoria({
     onSalvo()
   }
 
+  const campoTamanho = (
+    <div className="campo">
+      <label>Tamanho</label>
+      {tipoNaoTemTamanho(tipoTexto) ? (
+        <input className="entrada" value="Único" disabled />
+      ) : !tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
+        <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="Tamanho" />
+      ) : (
+        <select className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)}>
+          <option value="">Escolha…</option>
+          {TAMANHOS_LETRA.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+      )}
+    </div>
+  )
+
   return (
     <div className="tela-app">
       <div className="topo">
@@ -704,42 +680,26 @@ function TelaLancarMercadoria({
         {codigoPendente && (
           <div className="aviso ouro">
             <span className="icone">i</span>
-            <span>Código novo. Preencha esta peça e eu memorizo para a próxima.</span>
+            <span>Código novo, 1 peça. Preencha os dados e eu memorizo para a próxima.</span>
           </div>
         )}
-        <div className="campo">
-          <label>Marca</label>
-          <input
-            className="entrada"
-            list="lista-marcas"
-            value={marcaTexto}
-            onChange={(e) => {
-              setMarcaTexto(e.target.value)
-              setSugestaoMarca(null)
-            }}
-            placeholder="Marca"
-          />
-          <datalist id="lista-marcas">
-            {marcas.map((m) => (
-              <option key={m.id} value={m.nome} />
-            ))}
-          </datalist>
-        </div>
-        <div className="campo">
-          <label>Tipo de peça</label>
-          <input
-            className="entrada"
-            list="lista-tipos"
-            value={tipoTexto}
-            onChange={(e) => setTipoTexto(e.target.value)}
-            placeholder="Camiseta"
-          />
-          <datalist id="lista-tipos">
-            {tipos.map((t) => (
-              <option key={t.id} value={t.nome} />
-            ))}
-          </datalist>
-        </div>
+        <CampoComSugestoes
+          label="Marca"
+          value={marcaTexto}
+          onChange={(v) => {
+            setMarcaTexto(v)
+            setSugestaoMarca(null)
+          }}
+          opcoes={marcas.map((m) => m.nome)}
+          placeholder="Marca"
+        />
+        <CampoComSugestoes
+          label="Tipo de peça"
+          value={tipoTexto}
+          onChange={setTipoTexto}
+          opcoes={tipos.map((t) => t.nome)}
+          placeholder="Camiseta"
+        />
 
         {sugestaoMarca && (
           <div className="aviso atencao">
@@ -760,34 +720,17 @@ function TelaLancarMercadoria({
           </div>
         )}
 
-        <div className="dupla">
-          <div className="campo">
-            <label>Tamanho</label>
-            {tipoNaoTemTamanho(tipoTexto) ? (
-              <input className="entrada" value="Único" disabled />
-            ) : !tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
-              <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="Tamanho" />
-            ) : (
-              <select className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)}>
-                <option value="">Escolha…</option>
-                {TAMANHOS_LETRA.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            )}
+        {codigoPendente ? (
+          campoTamanho
+        ) : (
+          <div className="dupla">
+            {campoTamanho}
+            <div className="campo">
+              <label>Quantidade</label>
+              <Contador valor={quantidade} minimo={1} onMudar={setQuantidade} />
+            </div>
           </div>
-          <div className="campo">
-            <label>Quantidade</label>
-            <input
-              className="entrada"
-              type="number"
-              min={1}
-              step={1}
-              value={quantidade}
-              onChange={(e) => setQuantidade(e.target.value)}
-            />
-          </div>
-        </div>
+        )}
         <div className="dupla">
           <div className="campo">
             <label>Custo (opcional)</label>

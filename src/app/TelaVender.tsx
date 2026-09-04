@@ -6,6 +6,7 @@ import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
 import { IconeCheck, IconeSetaEsquerda, IconeLixeira, IconeLupa, IconeCodigoBarras } from '@/components/Icones'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
+import { CampoComSugestoes } from '@/components/CampoComSugestoes'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { ordenarTamanhos } from '@/lib/tamanhos'
 import { normalizar } from '@/lib/texto'
@@ -140,6 +141,15 @@ export function TelaVender() {
     const nomes = new Set(catalogo.filter((i) => i.saldo > 0).map((i) => i.marca))
     return [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }, [catalogo])
+
+  const marcasCatalogo = useMemo(
+    () => [...new Set(catalogo.map((i) => i.marca))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [catalogo],
+  )
+  const tiposCatalogo = useMemo(
+    () => [...new Set(catalogo.map((i) => i.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [catalogo],
+  )
 
   const subtotal = useMemo(
     () => carrinho.reduce((acc, i) => acc + i.preco * i.quantidade, 0),
@@ -306,7 +316,14 @@ export function TelaVender() {
 
   // ===================== B7 — peça sem cadastro =====================
   if (passo.nome === 'pecaAvulsa') {
-    return <TelaPecaAvulsa onVoltar={() => setPasso({ nome: 'marca' })} onAdicionada={adicionarAoCarrinho} />
+    return (
+      <TelaPecaAvulsa
+        marcas={marcasCatalogo}
+        tipos={tiposCatalogo}
+        onVoltar={() => setPasso({ nome: 'marca' })}
+        onAdicionada={adicionarAoCarrinho}
+      />
+    )
   }
 
   // ===================== leitor de código de barras =====================
@@ -928,9 +945,13 @@ function NovoClienteInline({
 }
 
 function TelaPecaAvulsa({
+  marcas,
+  tipos,
   onVoltar,
   onAdicionada,
 }: {
+  marcas: string[]
+  tipos: string[]
   onVoltar: () => void
   onAdicionada: (linha: LinhaCatalogo) => void
 }) {
@@ -1007,15 +1028,9 @@ function TelaPecaAvulsa({
           <span className="icone">i</span>
           <span>Cadastra e já põe no carrinho. Para quando a peça não está no sistema e o cliente está esperando.</span>
         </div>
-        <div className="campo">
-          <label>Marca</label>
-          <input className="entrada" value={marca} onChange={(e) => setMarca(e.target.value)} />
-        </div>
+        <CampoComSugestoes label="Marca" value={marca} onChange={setMarca} opcoes={marcas} placeholder="Marca" />
         <div className="dupla">
-          <div className="campo">
-            <label>Tipo</label>
-            <input className="entrada" value={tipo} onChange={(e) => setTipo(e.target.value)} />
-          </div>
+          <CampoComSugestoes label="Tipo" value={tipo} onChange={setTipo} opcoes={tipos} placeholder="Camiseta" />
           <div className="campo">
             <label>Tamanho</label>
             <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} />

@@ -113,4 +113,57 @@
   font-weight: 500;
 }
 
+/* ============================ CONTADOR (+/-) ============================ */
+.contador-botao {
+  all: unset;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--sup2);
+  border: 1px solid var(--fio);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt);
+  cursor: pointer;
+}
+.contador-botao:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ============================ CAMPO COM SUGESTÕES ============================ */
+.sugestoes {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--sup);
+  border: 1px solid var(--fio);
+  border-radius: 13px;
+  box-shadow: var(--rel);
+}
+.sugestoes button {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 14.5px;
+  color: var(--txt);
+  cursor: pointer;
+  border-bottom: 1px solid var(--fio);
+}
+.sugestoes button:last-child {
+  border-bottom: none;
+}
+.sugestoes button:hover,
+.sugestoes button:active {
+  background: var(--sup2);
+}
+
 }
