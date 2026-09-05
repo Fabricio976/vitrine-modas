@@ -113,6 +113,14 @@
   font-weight: 500;
 }
 
+/* ============================ MARCADOR (checkbox) ============================ */
+.marcador {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ouro);
+  cursor: pointer;
+}
+
 /* ============================ CONTADOR (+/-) ============================ */
 .contador-botao {
   all: unset;

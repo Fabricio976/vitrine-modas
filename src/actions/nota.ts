@@ -20,6 +20,10 @@ export type AnaliseNota = {
   linhas: LinhaConferencia[]
   viaIa: boolean
   jaImportada: boolean
+  // Linhas desta nota que a tela nao mostra mais porque uma visita anterior
+  // (importacao parcial) ja lancou exatamente essas -- reenviar o mesmo
+  // arquivo so oferece o que ainda falta.
+  linhasJaLancadas: number
   marcaId: string | null
   marcaNome: string | null
   origemMarca: OrigemMarca | null
@@ -93,17 +97,6 @@ async function analisarUm(
     return { erro: 'Nenhum item encontrado nesta nota. Lance a mercadoria manualmente.' }
   }
 
-  // Guarda contra duplicata: um movimento carregando esta chave já prova que a
-  // nota foi importada.
-  let jaImportada = false
-  if (extracao.cabecalho.chaveAcesso) {
-    const { count } = await supabase
-      .from('movimentos_estoque')
-      .select('*', { count: 'exact', head: true })
-      .eq('nf_chave', extracao.cabecalho.chaveAcesso)
-    jaImportada = (count ?? 0) > 0
-  }
-
   const [{ data: tiposBrutos }, { data: marcas }] = await Promise.all([
     supabase.from('tipos_peca').select('id, nome, aliases'),
     supabase.from('marcas').select('id, nome, cnpj_emitente'),
@@ -137,15 +130,45 @@ async function analisarUm(
         ? (extracao.cabecalho.marcaConfiavel ? 'email' : 'razao-social')
         : null
 
+  // Guarda contra duplicata, por linha: uma importação anterior (parcial ou
+  // completa) desta mesma nota já carimbou em movimentos_estoque a chave de
+  // agrupamento de cada linha que lançou. Reabrir o mesmo arquivo filtra essas
+  // fora e sobra só o que ainda não foi para o estoque.
+  let linhas = agruparLinhas(extracao.itens, tipos)
+  let jaImportada = false
+  let linhasJaLancadas = 0
+
+  if (extracao.cabecalho.chaveAcesso) {
+    const { data: movsExistentes } = await supabase
+      .from('movimentos_estoque')
+      .select('nf_linha_chave')
+      .eq('nf_chave', extracao.cabecalho.chaveAcesso)
+
+    if (movsExistentes && movsExistentes.length > 0) {
+      // Nota tocada por uma importação de antes deste carimbo por linha
+      // existir: não há como saber com segurança quais linhas exatamente já
+      // entraram, então o bloqueio continua sendo da nota inteira.
+      if (movsExistentes.some((m) => !m.nf_linha_chave)) {
+        jaImportada = true
+      } else {
+        const chavesLancadas = new Set(movsExistentes.map((m) => m.nf_linha_chave as string))
+        const totalAntes = linhas.length
+        linhas = linhas.filter((l) => !chavesLancadas.has(l.chave))
+        linhasJaLancadas = totalAntes - linhas.length
+      }
+    }
+  }
+
   return {
     analise: {
       cabecalho: extracao.cabecalho,
       viaIa: extracao.viaIa,
       jaImportada,
+      linhasJaLancadas,
       marcaId: marca?.id ?? null,
       marcaNome: marca?.nome ?? extracao.cabecalho.marcaSugerida ?? null,
       origemMarca,
-      linhas: agruparLinhas(extracao.itens, tipos),
+      linhas,
     },
   }
 }
@@ -159,6 +182,10 @@ export type LinhaFinal = {
   origem: string
   modelo: string | null
   codigosBarras: string[]
+  // Chave de agrupamento da linha (ver agrupar.ts), gravada em
+  // movimentos_estoque.nf_linha_chave -- é o que permite lançar só parte da
+  // nota agora e completar o resto depois, sem duplicar o que já entrou.
+  chave: string
 }
 
 /**
@@ -193,6 +220,7 @@ export async function importarNota(
       origem: l.origem,
       modelo: l.modelo,
       codigos_barras: l.codigosBarras,
+      chave: l.chave,
     })),
   })
 

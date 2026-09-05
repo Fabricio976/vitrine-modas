@@ -50,6 +50,9 @@ type LinhaEditavel = {
   custo: number
   origens: string[]
   codigosBarras: string[]
+  // Se ficar desmarcada, a linha não entra nesta confirmação -- continua
+  // disponível para lançar depois, reenviando o mesmo arquivo.
+  selecionada: boolean
 }
 
 export default function PaginaNota() {
@@ -76,6 +79,11 @@ export default function PaginaNota() {
   const [imposto, setImposto] = useState('')
   const [margem, setMargem] = useState('')
 
+  // Atalho para pré-selecionar de uma vez as linhas com preço a partir de um
+  // valor (ex.: peças acima de R$70 têm outro cálculo de imposto e lançam
+  // agora; o resto fica pra próxima leitura desta mesma nota).
+  const [limiarPreco, setLimiarPreco] = useState('')
+
   const { data: swrMarcas, error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
   const { data: swrTipos, error: erroTipos } = useSWR(chaves.catalogoTipos(), listarTipos)
   const erroCarregamentoCatalogo = erroMarcas ?? erroTipos
@@ -94,6 +102,7 @@ export default function PaginaNota() {
     // emitente e a margem é decisão de quem está conferindo.
     setImposto('')
     setMargem('')
+    setLimiarPreco('')
     // Palpite tirado da razão social fica de fora do campo: ele acerta por
     // coincidência ("ONDAS IND.E COM." vende como Greenish) e um campo já
     // preenchido convida a confirmar no automático.
@@ -113,8 +122,34 @@ export default function PaginaNota() {
         custo: l.custoUnitario,
         origens: l.origens,
         codigosBarras: l.codigosBarras,
+        selecionada: true,
       })),
     )
+  }
+
+  /**
+   * Marca ou desmarca de uma vez todas as linhas com custo a partir de `limite`.
+   *
+   * Compara contra o custo, não o preço de venda: a banda de imposto é sempre
+   * decidida pelo custo da peça, e o preço muda conforme imposto/margem são
+   * digitados — usar `preco` faria o corte mudar de sentido dependendo da
+   * ordem em que os campos desta tela são preenchidos.
+   */
+  function aplicarLimiar() {
+    const limite = Number(limiarPreco.replace(',', '.'))
+    if (!Number.isFinite(limite) || limite <= 0) return
+    setLinhas((ls) => ls.map((l) => ({ ...l, selecionada: l.custo >= limite })))
+  }
+
+  /** Avança para a próxima nota da fila, ou volta ao estoque se esta era a última. */
+  function avancar() {
+    const proximo = indice + 1
+    if (proximo < fila.length) {
+      setIndice(proximo)
+      carregarNaTela(fila[proximo])
+      return
+    }
+    router.push('/estoque')
   }
 
   async function ler() {
@@ -212,15 +247,21 @@ export default function PaginaNota() {
   }
 
   async function confirmar() {
+    const selecionadas = linhas.filter((l) => l.selecionada)
+
+    if (selecionadas.length === 0) {
+      setErro('Selecione ao menos uma peça para lançar agora.')
+      return
+    }
     if (!marcaId) {
       setErro('Escolha a marca.')
       return
     }
-    if (linhas.some((l) => !l.tipoId && !l.tipoTexto.trim())) {
+    if (selecionadas.some((l) => !l.tipoId && !l.tipoTexto.trim())) {
       setErro('Há linhas sem tipo de peça definido.')
       return
     }
-    if (linhas.some((l) => l.quantidade <= 0 || l.preco <= 0)) {
+    if (selecionadas.some((l) => l.quantidade <= 0 || l.preco <= 0)) {
       setErro('Há linhas com quantidade ou preço inválidos.')
       return
     }
@@ -234,7 +275,7 @@ export default function PaginaNota() {
     const resolvidosNesteLote = new Map<string, TipoPeca>()
     const linhasResolvidas: (LinhaEditavel & { tipoId: string })[] = []
 
-    for (const l of linhas) {
+    for (const l of selecionadas) {
       if (l.tipoId) {
         linhasResolvidas.push({ ...l, tipoId: l.tipoId })
         continue
@@ -279,6 +320,7 @@ export default function PaginaNota() {
         origem: l.origens.join(' | '),
         modelo: l.modelo,
         codigosBarras: l.codigosBarras,
+        chave: l.chave,
       })),
       analise?.cabecalho.chaveAcesso ?? null,
       analise?.cabecalho.cnpj ?? null,
@@ -291,15 +333,7 @@ export default function PaginaNota() {
     }
 
     invalidarEstoque()
-
-    const proximo = indice + 1
-    if (proximo < fila.length) {
-      setIndice(proximo)
-      carregarNaTela(fila[proximo])
-      return
-    }
-
-    router.push('/estoque')
+    avancar()
   }
 
   if (!analise) {
@@ -496,10 +530,47 @@ export default function PaginaNota() {
     )
   }
 
+  const ultimaNota = indice + 1 >= fila.length
+
+  // Uma visita anterior (importação parcial) já lançou todas as linhas que
+  // sobravam nesta leitura — não há mais nada para conferir aqui.
+  if (linhas.length === 0) {
+    return (
+      <div className="tela-app">
+        <div className="topo">
+          <button className="voltar" onClick={() => router.push('/estoque')}>
+            <IconeSetaEsquerda width={20} height={20} />
+          </button>
+          <span className="titulo">Conferir</span>
+          {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
+        </div>
+        <div className="corpo">
+          {fila.length > 1 && (
+            <div className="progresso">
+              {fila.map((_, i) => (
+                <span key={i} className={i < indice ? 'feito' : ''} />
+              ))}
+            </div>
+          )}
+          <div className="aviso ok">
+            <span className="icone">
+              <IconeCheck width={12} height={12} />
+            </span>
+            <span>Todas as peças desta nota já foram lançadas antes. Nada para fazer aqui.</span>
+          </div>
+          <button className="botao" onClick={avancar}>
+            {ultimaNota ? 'Voltar ao estoque' : `Ir para a nota ${indice + 2}`}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const totalPecas = linhas.reduce((s, l) => s + l.quantidade, 0)
   const totalCusto = linhas.reduce((s, l) => s + l.custo * l.quantidade, 0)
+  const selecionadas = linhas.filter((l) => l.selecionada)
+  const totalPecasSelecionadas = selecionadas.reduce((s, l) => s + l.quantidade, 0)
   const divergencia = analise.cabecalho.valorTotal !== null ? Math.abs(totalCusto - analise.cabecalho.valorTotal) : 0
-  const ultimaNota = indice + 1 >= fila.length
 
   return (
     <div className="tela-app">
@@ -533,6 +604,18 @@ export default function PaginaNota() {
           </div>
         )}
 
+        {analise.linhasJaLancadas > 0 && (
+          <div className="aviso ok">
+            <span className="icone">
+              <IconeCheck width={12} height={12} />
+            </span>
+            <span>
+              {analise.linhasJaLancadas} linha{analise.linhasJaLancadas === 1 ? '' : 's'} desta nota já{' '}
+              {analise.linhasJaLancadas === 1 ? 'foi lançada' : 'foram lançadas'} antes — mostrando só o restante.
+            </span>
+          </div>
+        )}
+
         <div className="cartao flex justify-between items-center gap-2.5">
           <div>
             <div className="font-bold text-[16.5px]">{marcaTexto}</div>
@@ -540,6 +623,12 @@ export default function PaginaNota() {
               {linhas.length} linha{linhas.length === 1 ? '' : 's'} · {totalPecas} peça{totalPecas === 1 ? '' : 's'} · R${' '}
               {formatarReal(totalCusto)}
             </div>
+            {selecionadas.length < linhas.length && (
+              <div className="text-[12.5px] text-ouro mt-0.5">
+                {selecionadas.length} de {linhas.length} selecionada{selecionadas.length === 1 ? '' : 's'} para lançar
+                agora ({totalPecasSelecionadas} peça{totalPecasSelecionadas === 1 ? '' : 's'})
+              </div>
+            )}
           </div>
           <button
             className="chip ok inline-flex items-center gap-1 cursor-pointer"
@@ -548,6 +637,27 @@ export default function PaginaNota() {
           >
             marca <IconeCheck width={11} height={11} />
           </button>
+        </div>
+
+        <div className="cartao flex flex-col gap-2">
+          <div className="campo">
+            <label>Selecionar peças a partir de (R$)</label>
+            <div className="grid grid-cols-[30%_70%] gap-2">
+              <input
+                className="entrada"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={limiarPreco}
+                onChange={(e) => setLimiarPreco(e.target.value)}
+                placeholder="ex.: 70"
+              />
+              <button type="button" className="botao vazado menor" onClick={aplicarLimiar}>
+                Aplicar
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="cartao flex flex-col gap-2">
@@ -599,8 +709,19 @@ export default function PaginaNota() {
 
         <div className="flex flex-col gap-2.5">
           {linhas.map((l) => (
-            <div className="cartao flex flex-col gap-2" key={l.chave}>
-              <div className="text-xs text-txt3">{l.origens.join(' · ')}</div>
+            <div className="cartao flex flex-col gap-2" key={l.chave} style={{ opacity: l.selecionada ? 1 : 0.55 }}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs text-txt3">{l.origens.join(' · ')}</div>
+                <label className="flex items-center gap-1.5 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    className="marcador"
+                    checked={l.selecionada}
+                    onChange={(e) => atualizarLinha(l.chave, 'selecionada', e.target.checked)}
+                  />
+                  <span className="text-[12.5px] font-semibold text-txt2">Lançar agora</span>
+                </label>
+              </div>
 
               {l.tipoEraDesconhecido && (
                 <div className="campo">
@@ -682,8 +803,23 @@ export default function PaginaNota() {
           </div>
         )}
 
-        <button className="botao" disabled={enviando} onClick={confirmar}>
-          {enviando ? 'Importando…' : ultimaNota ? 'Confirmar e lançar no estoque' : `Confirmar e ir para a nota ${indice + 2}`}
+        {selecionadas.length < linhas.length && selecionadas.length > 0 && (
+          <div className="dica">
+            As {totalPecas - totalPecasSelecionadas} peça{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} não
+            selecionada{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} continua{totalPecas - totalPecasSelecionadas === 1 ? '' : 'm'} nesta
+            nota — envie o mesmo arquivo depois para lançá-la{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} com
+            outro cálculo de imposto ou margem.
+          </div>
+        )}
+
+        <button className="botao" disabled={enviando || selecionadas.length === 0} onClick={confirmar}>
+          {enviando
+            ? 'Importando…'
+            : selecionadas.length === 0
+              ? 'Selecione ao menos uma peça'
+              : ultimaNota
+                ? `Lançar ${totalPecasSelecionadas} peça${totalPecasSelecionadas === 1 ? '' : 's'} no estoque`
+                : `Lançar e ir para a nota ${indice + 2}`}
         </button>
       </div>
     </div>
