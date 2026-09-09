@@ -18,7 +18,7 @@ describe('listarEstoque', () => {
       }) as never,
     )
     const itens = await listarEstoque()
-    expect(itens).toEqual([{ id: 'i1', marca: 'Maresia', marcaId: 'm1', tipo: 'Camiseta', modelo: 'SILK LOWKEY', tamanho: 'M', preco: 50, saldo: 3, pendenteTamanho: false }])
+    expect(itens).toEqual([{ id: 'i1', marca: 'Maresia', marcaId: 'm1', tipo: 'Camiseta', modelo: 'SILK LOWKEY', tamanho: 'M', preco: 50, saldo: 3, pendenteTamanho: false, codigos: [] }])
   })
 
   it('modelo nulo quando a peça não veio de importação de nota', async () => {

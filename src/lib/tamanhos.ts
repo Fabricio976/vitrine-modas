@@ -7,7 +7,10 @@ const NUMERICO_MAX = 60 // nada em vestuario passa disso
 
 // Short e sunga vem com numeracao (38/40/42); todo o resto do catalogo usa a
 // grade de letras. Lista fixa por ora — sem chamada a IA para casos ambiguos.
-const TIPOS_TAMANHO_LIVRE = ['SHORT', 'SUNGA']
+// Short, sunga e bermuda vêm com numeração (38/40/42); todo o resto do
+// catálogo usa a grade de letras. Lista fixa por ora — sem chamada a IA para
+// casos ambíguos.
+const TIPOS_TAMANHO_LIVRE = ['SHORT', 'SUNGA', 'BERMUDA']
 
 /** Tipo de peça cujo tamanho deve continuar sendo digitado livre (numeração), em vez do select de letras. */
 export function tipoUsaTamanhoLivre(nomeTipo: string): boolean {

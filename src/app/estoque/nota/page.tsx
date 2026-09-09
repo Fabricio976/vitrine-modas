@@ -50,6 +50,7 @@ type LinhaEditavel = {
   custo: number
   origens: string[]
   codigosBarras: string[]
+  codigosIdentificacao: string[]
   // Se ficar desmarcada, a linha não entra nesta confirmação -- continua
   // disponível para lançar depois, reenviando o mesmo arquivo.
   selecionada: boolean
@@ -122,6 +123,7 @@ export default function PaginaNota() {
         custo: l.custoUnitario,
         origens: l.origens,
         codigosBarras: l.codigosBarras,
+        codigosIdentificacao: l.codigosIdentificacao,
         selecionada: true,
       })),
     )
@@ -320,6 +322,7 @@ export default function PaginaNota() {
         origem: l.origens.join(' | '),
         modelo: l.modelo,
         codigosBarras: l.codigosBarras,
+        codigosIdentificacao: l.codigosIdentificacao,
         chave: l.chave,
       })),
       analise?.cabecalho.chaveAcesso ?? null,

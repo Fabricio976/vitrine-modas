@@ -13,9 +13,12 @@ import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita, IconeCodigoBarras } fro
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
 import { Contador } from '@/components/Contador'
+import { TelaPeca } from './TelaPeca'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { normalizar } from '@/lib/texto'
-import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho, compararTamanhos } from '@/lib/tamanhos'
+import { acharColisao } from '@/lib/estoque/colisao'
+import { agruparEmPecas, type Peca } from '@/lib/estoque/agrupar-pecas'
+import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho } from '@/lib/tamanhos'
 import {
   listarEstoque, ajustarSaldo, entradaManual,
   editarItemEstoque, excluirItemEstoque, type LinhaEstoque,
@@ -29,7 +32,12 @@ function chipClasse(saldo: number): string {
   return 'ouro'
 }
 
-type Passo = { nome: 'lista' } | { nome: 'ajustar'; item: LinhaEstoque } | { nome: 'lancar' } | { nome: 'bipando' }
+type Passo =
+  | { nome: 'lista' }
+  | { nome: 'ajustar'; item: LinhaEstoque }
+  | { nome: 'peca'; peca: Peca }
+  | { nome: 'lancar' }
+  | { nome: 'bipando' }
 
 export default function PaginaEstoque() {
   const { data: itens = [], isLoading: carregandoItens, error: erroItens } = useSWR(chaves.estoqueLista(), () => listarEstoque())
@@ -80,18 +88,17 @@ export default function PaginaEstoque() {
   const filtrados = useMemo(() => {
     const termo = normalizar(busca)
     if (!termo) return itens
-    return itens.filter((i) => normalizar(`${i.marca} ${i.tipo} ${i.modelo ?? ''} ${i.tamanho ?? ''}`).includes(termo))
+    return itens.filter((i) =>
+      normalizar(`${i.marca} ${i.tipo} ${i.modelo ?? ''} ${i.tamanho ?? ''} ${i.codigos.join(' ')}`).includes(termo),
+    )
   }, [itens, busca])
 
   const gruposPorMarca = useMemo(() => {
-    const porMarca = new Map<string, LinhaEstoque[]>()
-    for (const item of filtrados) {
-      const lista = porMarca.get(item.marca) ?? []
-      lista.push(item)
-      porMarca.set(item.marca, lista)
-    }
-    for (const lista of porMarca.values()) {
-      lista.sort((a, b) => compararTamanhos(a.tamanho, b.tamanho))
+    const porMarca = new Map<string, Peca[]>()
+    for (const peca of agruparEmPecas(filtrados)) {
+      const lista = porMarca.get(peca.marca) ?? []
+      lista.push(peca)
+      porMarca.set(peca.marca, lista)
     }
     return [...porMarca.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
   }, [filtrados])
@@ -149,8 +156,26 @@ export default function PaginaEstoque() {
         item={passo.item}
         marcas={marcas}
         tipos={tipos}
+        itens={itens}
         onVoltar={() => setPasso({ nome: 'lista' })}
         onSalvo={() => setPasso({ nome: 'lista' })}
+        onMarcaCriada={() => invalidarCatalogo()}
+        onTipoCriado={() => invalidarCatalogo()}
+      />
+    )
+  }
+
+  // ===================== C2b — a peça (tamanhos agrupados) =====================
+  if (passo.nome === 'peca') {
+    return (
+      <TelaPeca
+        peca={passo.peca}
+        marcas={marcas}
+        tipos={tipos}
+        itens={itens}
+        onVoltar={() => setPasso({ nome: 'lista' })}
+        onSalvo={() => setPasso({ nome: 'lista' })}
+        onAbrirTamanho={(item) => setPasso({ nome: 'ajustar', item })}
         onMarcaCriada={() => invalidarCatalogo()}
         onTipoCriado={() => invalidarCatalogo()}
       />
@@ -225,18 +250,20 @@ export default function PaginaEstoque() {
                     </span>
                     <span className="soma">{totalMarca} peça{totalMarca === 1 ? '' : 's'}</span>
                   </button>
-                  {!recolhida && doMarca.map((item) => (
-                    <button key={item.id} className="linha-clicavel" onClick={() => setPasso({ nome: 'ajustar', item })}>
+                  {!recolhida && doMarca.map((peca) => (
+                    <button key={peca.chave} className="linha-clicavel" onClick={() => setPasso({ nome: 'peca', peca })}>
                       <div className="info">
-                        <div className="nome flex items-center gap-1.5">
-                          <span>{item.tipo}{item.modelo ? ` ${item.modelo}` : ''}</span>
-                          {item.pendenteTamanho
-                            ? <span className="text-aten">sem tamanho</span>
-                            : <span className="badge-tamanho">{item.tamanho}</span>}
+                        <div className="nome flex items-center gap-1.5 flex-wrap">
+                          <span>{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''}</span>
+                          {peca.itens.map((item) => (
+                            item.pendenteTamanho
+                              ? <span key={item.id} className="badge-tamanho atencao">sem tamanho</span>
+                              : <span key={item.id} className={`badge-tamanho${item.saldo === 1 ? ' atencao' : ''}`}>{item.tamanho}</span>
+                          ))}
                         </div>
-                        <div className="sub">R$ {formatarReal(item.preco)}</div>
+                        <div className="sub">R$ {formatarReal(peca.preco)}</div>
                       </div>
-                      <span className={`chip ${chipClasse(item.saldo)}`}>{item.saldo}</span>
+                      <span className={`chip ${chipClasse(peca.saldo)}`}>{peca.saldo}</span>
                     </button>
                   ))}
                 </div>
@@ -254,6 +281,7 @@ function TelaEditarPeca({
   item,
   marcas,
   tipos,
+  itens,
   onVoltar,
   onSalvo,
   onMarcaCriada,
@@ -262,6 +290,7 @@ function TelaEditarPeca({
   item: LinhaEstoque
   marcas: Marca[]
   tipos: TipoPeca[]
+  itens: LinhaEstoque[]
   onVoltar: () => void
   onSalvo: () => void
   onMarcaCriada: () => void
@@ -275,8 +304,13 @@ function TelaEditarPeca({
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
   const [erroCadastro, setErroCadastro] = useState<string | null>(null)
   const [salvandoCadastro, setSalvandoCadastro] = useState(false)
+  const [colisao, setColisao] = useState<LinhaEstoque | null>(null)
 
-  async function salvarCadastro(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
+  async function salvarCadastro(opts?: {
+    forcarNovaMarca?: boolean
+    sugestaoEscolhida?: Marca
+    confirmouFusao?: boolean
+  }) {
     setErroCadastro(null)
     const precoNum = Number(preco.replace(',', '.'))
 
@@ -326,11 +360,24 @@ function TelaEditarPeca({
     }
     if (!tipos.some((t) => t.id === respTipo.tipo!.id)) onTipoCriado()
 
+    const tamanhoFinal = tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null
+
+    // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
+    // banco funde de qualquer jeito (editar_item_estoque) — recusar ali
+    // recriaria o beco sem saída que esta task está consertando.
+    if (!opts?.confirmouFusao) {
+      const outra = acharColisao(itens, {
+        marcaId, tipo: tipoTexto.trim(), tamanho: tamanhoFinal, preco: precoNum, ignorarId: item.id,
+      })
+      if (outra) { setSalvandoCadastro(false); setColisao(outra); return }
+    }
+    setColisao(null)
+
     const resultado = await editarItemEstoque({
       itemId: item.id,
       marcaId,
       tipoId: respTipo.tipo.id,
-      tamanho: tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null,
+      tamanho: tamanhoFinal,
       preco: precoNum,
     })
     setSalvandoCadastro(false)
@@ -496,6 +543,19 @@ function TelaEditarPeca({
             <div className="aviso erro">
               <span className="icone">!</span>
               <span>{erroCadastro}</span>
+            </div>
+          )}
+
+          {colisao && (
+            <div className="aviso atencao flex-col gap-[9px]">
+              <span>
+                Já existe <strong className="inline">{colisao.tipo} {colisao.tamanho}</strong> a R$ {formatarReal(colisao.preco)}
+                {' '}com {colisao.saldo} peça{colisao.saldo === 1 ? '' : 's'}. Juntar as duas? Ficam {colisao.saldo + item.saldo}.
+              </span>
+              <div className="flex gap-[9px]">
+                <button className="botao menor flex-1" onClick={() => salvarCadastro({ confirmouFusao: true })}>Juntar</button>
+                <button className="botao vazado menor flex-1" onClick={() => setColisao(null)}>Cancelar</button>
+              </div>
             </div>
           )}
 

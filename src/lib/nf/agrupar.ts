@@ -1,5 +1,6 @@
 import { interpretarDescricao, type TipoComAliases } from './interpretar'
 import type { ItemNota } from './parser-danfe'
+import { codigoDeIdentificacao } from './codigo-identificacao'
 
 export type LinhaConferencia = {
   chave: string
@@ -14,6 +15,11 @@ export type LinhaConferencia = {
   // fabricante podem cair na mesma linha, cada um com seu EAN. Todos apontam
   // para a mesma linha de estoque.
   codigosBarras: string[]
+  // Plural pelo mesmo motivo de codigosBarras: a chave de agrupamento não
+  // inclui modelo nem cor, então vários produtos do fabricante caem nesta
+  // linha, cada um com seu código de identificação. Todos apontam para a
+  // mesma linha de estoque.
+  codigosIdentificacao: string[]
 }
 
 /**
@@ -31,6 +37,7 @@ export function agruparLinhas(
 
   for (const item of itens) {
     const { tipoId, termoTipo, tamanho, modelo } = interpretarDescricao(item.descricao, tipos)
+    const codigoIdent = codigoDeIdentificacao(item.codigoProduto, tamanho)
 
     // A chave agrupa por CUSTO: dois custos próximos acabariam no mesmo preço
     // depois do arredondamento, e fundir esses lotes perderia o custo real de
@@ -42,6 +49,9 @@ export function agruparLinhas(
       existente.quantidade += item.quantidade
       existente.origens.push(item.descricao)
       if (item.codigoBarras) existente.codigosBarras.push(item.codigoBarras)
+      if (codigoIdent && !existente.codigosIdentificacao.includes(codigoIdent)) {
+        existente.codigosIdentificacao.push(codigoIdent)
+      }
       continue
     }
 
@@ -55,6 +65,7 @@ export function agruparLinhas(
       custoUnitario: item.valorUnitario,
       origens: [item.descricao],
       codigosBarras: item.codigoBarras ? [item.codigoBarras] : [],
+      codigosIdentificacao: codigoIdent ? [codigoIdent] : [],
     })
   }
 

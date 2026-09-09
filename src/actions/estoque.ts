@@ -13,6 +13,7 @@ export type LinhaEstoque = {
   preco: number
   saldo: number
   pendenteTamanho: boolean
+  codigos: string[]
 }
 
 export async function listarEstoque(
@@ -22,7 +23,7 @@ export async function listarEstoque(
 
   let query = supabase
     .from('itens_estoque')
-    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome)')
+    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome), codigos_identificacao(codigo)')
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
@@ -41,6 +42,7 @@ export async function listarEstoque(
     id: string; tamanho: string | null; preco_venda: number; saldo: number
     pendente_tamanho: boolean; modelo: string | null
     marcas: { id: string; nome: string }; tipos_peca: { nome: string }
+    codigos_identificacao: { codigo: string }[] | null
   }
 
   return ((data ?? []) as unknown as Bruto[]).map((r) => ({
@@ -53,6 +55,7 @@ export async function listarEstoque(
     preco: Number(r.preco_venda),
     saldo: r.saldo,
     pendenteTamanho: r.pendente_tamanho,
+    codigos: (r.codigos_identificacao ?? []).map((c) => c.codigo),
   }))
 }
 
@@ -124,9 +127,10 @@ export async function ajustarSaldo(
 /**
  * Corrige o cadastro da peça (marca, tipo, tamanho, preço) sem mexer no
  * saldo — RPC `security definer` (`editar_item_estoque`). Se a nova
- * combinação colidir com outra peça já existente, o índice único de
- * `itens_estoque` bloqueia com unique_violation (23505) em vez de mesclar
- * silenciosamente; aqui só traduzimos isso para uma mensagem clara.
+ * combinação colidir com outra peça, as duas são fundidas (mesma marca,
+ * tipo, tamanho e preço é a mesma peça, por definição): saldos somados,
+ * custo médio ponderado, histórico e códigos realocados. A tela avisa antes
+ * quando enxerga a colisão; o banco nunca recusa.
  */
 export async function editarItemEstoque(input: {
   itemId: string
@@ -146,9 +150,6 @@ export async function editarItemEstoque(input: {
     p_preco: input.preco,
   })
 
-  if (error?.code === '23505') {
-    return { erro: 'Já existe uma peça cadastrada com essa marca, tipo, tamanho e preço.' }
-  }
   if (error) {
     console.error('editarItemEstoque:', error.message)
     return { erro: 'Não foi possível salvar as alterações.' }
@@ -171,6 +172,91 @@ export async function excluirItemEstoque(itemId: string): Promise<{ erro?: strin
 
   if (error) {
     console.error('excluirItemEstoque:', error.message)
+    return { erro: 'Não foi possível excluir a peça.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
+ * Corrige o saldo de vários tamanhos da mesma peça numa transação só
+ * (`ajustar_saldos`). Tamanho ajustado para 0 sai do cadastro — contar zero
+ * na arara quer dizer que a peça não tem aquele tamanho; repor reativa a
+ * mesma linha.
+ */
+export async function ajustarSaldos(
+  ajustes: { itemId: string; novoSaldo: number }[],
+): Promise<{ erro?: string }> {
+  if (ajustes.length === 0) return { erro: 'Nada para salvar.' }
+  if (ajustes.some((a) => !Number.isInteger(a.novoSaldo) || a.novoSaldo < 0)) {
+    return { erro: 'Saldo inválido.' }
+  }
+
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('ajustar_saldos', {
+    p_ajustes: ajustes.map((a) => ({ item_id: a.itemId, novo_saldo: a.novoSaldo })),
+    p_motivo: 'Correção de saldo',
+  })
+
+  if (error) {
+    console.error('ajustarSaldos:', error.message)
+    return { erro: 'Não foi possível salvar a correção de saldo.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
+ * Corrige o cadastro da peça inteira (`editar_peca`): marca, tipo e preço
+ * valem para todos os tamanhos. É obrigatório ser em bloco — o preço faz
+ * parte do que agrupa a peça na tela, então mudar tamanho a tamanho partiria
+ * a peça em duas linhas no meio da edição. Colisão com outra peça funde, não
+ * recusa (ver editarItemEstoque).
+ */
+export async function editarPeca(input: {
+  itemIds: string[]
+  marcaId: string
+  tipoId: string
+  preco: number
+}): Promise<{ erro?: string }> {
+  if (input.itemIds.length === 0) return { erro: 'Nenhuma peça para salvar.' }
+  if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
+
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('editar_peca', {
+    p_item_ids: input.itemIds,
+    p_marca_id: input.marcaId,
+    p_tipo_id: input.tipoId,
+    p_preco: input.preco,
+  })
+
+  if (error) {
+    console.error('editarPeca:', error.message)
+    return { erro: 'Não foi possível salvar as alterações.' }
+  }
+
+  revalidatePath('/estoque')
+  revalidatePath('/')
+  return {}
+}
+
+/**
+ * Exclui a peça inteira (`excluir_peca`): cada tamanho tem o saldo zerado
+ * com o ajuste registrado no histórico e sai do cadastro, tudo numa
+ * transação — N chamadas soltas poderiam deixar a peça metade excluída.
+ */
+export async function excluirPeca(itemIds: string[]): Promise<{ erro?: string }> {
+  if (itemIds.length === 0) return { erro: 'Nenhuma peça para excluir.' }
+
+  const supabase = await criarClienteServidor()
+  const { error } = await supabase.rpc('excluir_peca', { p_item_ids: itemIds })
+
+  if (error) {
+    console.error('excluirPeca:', error.message)
     return { erro: 'Não foi possível excluir a peça.' }
   }
 

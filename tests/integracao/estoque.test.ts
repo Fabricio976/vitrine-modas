@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clienteAutenticado, criarItemDeTeste, novoRegistro, limparRegistro } from './setup'
+import {
+  clienteAutenticado, clienteAdmin, criarItemDeTeste, novoRegistro, limparRegistro,
+  criarMarcaETipo,
+} from './setup'
 
 describe('dar_entrada', () => {
   let supabase: SupabaseClient
@@ -131,5 +134,166 @@ describe('ajustar_saldo', () => {
       .eq('item_id', itemId).eq('tipo', 'ajuste')
 
     expect(count).toBe(0)
+  })
+})
+
+describe('editar_item_estoque', () => {
+  let supabase: SupabaseClient
+  const registro = novoRegistro()
+  let marcaId: string
+  let tipoId: string
+
+  beforeAll(async () => {
+    supabase = await clienteAutenticado()
+    const criado = await criarMarcaETipo(supabase, registro)
+    marcaId = criado.marcaId
+    tipoId = criado.tipoId
+  })
+
+  afterAll(async () => { await limparRegistro(supabase, registro) })
+
+  it('funde com a linha viva em vez de recusar', async () => {
+    // O bug antigo: mudar o preço do G para um preço que outra peça G já usa
+    // devolvia 23505 e não havia saída pela interface.
+    const admin = clienteAdmin()
+    const { data: alvo } = await admin.from('itens_estoque').insert({
+      marca_id: marcaId, tipo_id: tipoId, tamanho: 'G', preco_venda: 95, saldo: 3, custo_medio: 40,
+    }).select('id').single()
+    const { data: ocupante } = await admin.from('itens_estoque').insert({
+      marca_id: marcaId, tipo_id: tipoId, tamanho: 'G', preco_venda: 89, saldo: 2, custo_medio: 50,
+    }).select('id').single()
+    registro.itens.push(alvo!.id, ocupante!.id)
+    await admin.from('codigos_identificacao').insert({ item_id: ocupante!.id, codigo: 'FUNDE-1' })
+
+    const { error } = await supabase.rpc('editar_item_estoque', {
+      p_item_id: alvo!.id, p_marca_id: marcaId, p_tipo_id: tipoId,
+      p_tamanho: 'G', p_preco: 89,
+    })
+    expect(error).toBeNull()
+
+    const { data: sobrevivente } = await admin
+      .from('itens_estoque').select('saldo, preco_venda, custo_medio').eq('id', alvo!.id).single()
+    expect(sobrevivente!.saldo).toBe(5)
+    expect(Number(sobrevivente!.preco_venda)).toBe(89)
+    // média ponderada: (40*3 + 50*2) / 5
+    expect(Number(sobrevivente!.custo_medio)).toBeCloseTo(44, 3)
+
+    const { data: sumiu } = await admin
+      .from('itens_estoque').select('id').eq('id', ocupante!.id).maybeSingle()
+    expect(sumiu).toBeNull()
+
+    const { data: codigos } = await admin
+      .from('codigos_identificacao').select('codigo').eq('item_id', alvo!.id)
+    expect(codigos!.map((c) => c.codigo)).toEqual(['FUNDE-1'])
+  })
+})
+
+describe('RPCs por peça', () => {
+  let supabase: SupabaseClient
+  const registro = novoRegistro()
+  let marcaId: string
+  let tipoId: string
+
+  beforeAll(async () => {
+    supabase = await clienteAutenticado()
+    const criado = await criarMarcaETipo(supabase, registro)
+    marcaId = criado.marcaId
+    tipoId = criado.tipoId
+  })
+
+  afterAll(async () => { await limparRegistro(supabase, registro) })
+
+  it('ajustar_saldos corrige vários tamanhos e não move os que não mudaram', async () => {
+    const admin = clienteAdmin()
+    const criar = async (tamanho: string, saldo: number) => {
+      const { data } = await admin.from('itens_estoque').insert({
+        marca_id: marcaId, tipo_id: tipoId, tamanho, preco_venda: 60, saldo,
+      }).select('id').single()
+      registro.itens.push(data!.id)
+      return data!.id as string
+    }
+    const p = await criar('P', 6)
+    const m = await criar('M', 4)
+
+    const { error } = await supabase.rpc('ajustar_saldos', {
+      p_ajustes: [{ item_id: p, novo_saldo: 5 }, { item_id: m, novo_saldo: 4 }],
+      p_motivo: 'Correção de saldo',
+    })
+    expect(error).toBeNull()
+
+    const { data: linhaP } = await admin.from('itens_estoque').select('saldo').eq('id', p).single()
+    expect(linhaP!.saldo).toBe(5)
+
+    const { count: movimentosM } = await admin
+      .from('movimentos_estoque').select('*', { count: 'exact', head: true }).eq('item_id', m)
+    expect(movimentosM).toBe(0)
+  })
+
+  it('ajustar_saldos com zero tira o tamanho do cadastro, e repor traz a mesma linha de volta', async () => {
+    const admin = clienteAdmin()
+    const { data: item } = await admin.from('itens_estoque').insert({
+      marca_id: marcaId, tipo_id: tipoId, tamanho: 'XG', preco_venda: 60, saldo: 2,
+    }).select('id').single()
+    registro.itens.push(item!.id)
+
+    await supabase.rpc('ajustar_saldos', {
+      p_ajustes: [{ item_id: item!.id, novo_saldo: 0 }], p_motivo: 'Correção de saldo',
+    })
+
+    const { data: depois } = await admin
+      .from('itens_estoque').select('saldo, ativo').eq('id', item!.id).single()
+    expect(depois!.saldo).toBe(0)
+    expect(depois!.ativo).toBe(false)
+
+    const { data: reposto } = await supabase.rpc('entrada_manual_item', {
+      p_marca_id: marcaId, p_tipo_id: tipoId, p_tamanho: 'XG',
+      p_preco: 60, p_custo: null, p_quantidade: 3,
+    })
+    expect(reposto).toBe(item!.id)
+
+    const { data: reativado } = await admin
+      .from('itens_estoque').select('saldo, ativo').eq('id', item!.id).single()
+    expect(reativado!.ativo).toBe(true)
+    expect(reativado!.saldo).toBe(3)
+  })
+
+  it('editar_peca aplica o preço novo a todos os tamanhos', async () => {
+    const admin = clienteAdmin()
+    const criar = async (tamanho: string) => {
+      const { data } = await admin.from('itens_estoque').insert({
+        marca_id: marcaId, tipo_id: tipoId, tamanho, preco_venda: 120, saldo: 1,
+      }).select('id').single()
+      registro.itens.push(data!.id)
+      return data!.id as string
+    }
+    const ids = [await criar('PP'), await criar('P')]
+
+    const { error } = await supabase.rpc('editar_peca', {
+      p_item_ids: ids, p_marca_id: marcaId, p_tipo_id: tipoId, p_preco: 110,
+    })
+    expect(error).toBeNull()
+
+    const { data: linhas } = await admin
+      .from('itens_estoque').select('preco_venda').in('id', ids)
+    expect(linhas!.every((l) => Number(l.preco_venda) === 110)).toBe(true)
+  })
+
+  it('excluir_peca desativa todos os tamanhos', async () => {
+    const admin = clienteAdmin()
+    const criar = async (tamanho: string) => {
+      const { data } = await admin.from('itens_estoque').insert({
+        marca_id: marcaId, tipo_id: tipoId, tamanho, preco_venda: 130, saldo: 2,
+      }).select('id').single()
+      registro.itens.push(data!.id)
+      return data!.id as string
+    }
+    const ids = [await criar('G'), await criar('GG')]
+
+    const { error } = await supabase.rpc('excluir_peca', { p_item_ids: ids })
+    expect(error).toBeNull()
+
+    const { data: linhas } = await admin
+      .from('itens_estoque').select('saldo, ativo').in('id', ids)
+    expect(linhas!.every((l) => l.ativo === false && l.saldo === 0)).toBe(true)
   })
 })

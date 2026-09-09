@@ -44,6 +44,10 @@
   font-weight: 700;
   flex-shrink: 0;
 }
+.badge-tamanho.atencao {
+  background: var(--aten-veu);
+  color: var(--aten);
+}
 
 .aviso {
   display: flex;

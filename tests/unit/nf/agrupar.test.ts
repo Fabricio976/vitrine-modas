@@ -124,6 +124,61 @@ describe('agruparLinhas', () => {
     const linhas = agruparLinhas([item('CAMISETA PRETO P', 20)], TIPOS)
     expect(linhas[0].modelo).toBeNull()
   })
+
+  it('acumula os códigos de identificação das peças que caem na mesma linha', () => {
+    // Caso real da nota da Ondas: três modelos diferentes, mesmo tipo, mesmo
+    // tamanho e mesmo custo caem numa linha só de estoque — e ela fica com os
+    // três códigos, porque nenhum deles é "o" código da linha.
+    const comCodigo = (descricao: string, codigoProduto: string): ItemNota => ({
+      descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
+      codigoProduto, ncm: null, codigoBarras: null,
+    })
+
+    const linhas = agruparLinhas([
+      comCodigo('CAMISETA NAVAJO PRETO M', 'CAM010227622000M'),
+      comCodigo('CAMISETA NAVAJO CAQUI M', 'CAM010227628000M'),
+      comCodigo('CAMISETA GREEN SING OFF WHITE M', 'CAM010227701107M'),
+    ], TIPOS)
+
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].codigosIdentificacao).toEqual([
+      'CAM010227622000', 'CAM010227628000', 'CAM010227701107',
+    ])
+  })
+
+  it('não repete o mesmo código de identificação na linha', () => {
+    const comCodigo = (descricao: string): ItemNota => ({
+      descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
+      codigoProduto: 'CAM010227622000M', ncm: null, codigoBarras: null,
+    })
+
+    const linhas = agruparLinhas([comCodigo('CAMISETA NAVAJO PRETO M'), comCodigo('CAMISETA NAVAJO PRETO M')], TIPOS)
+
+    expect(linhas[0].codigosIdentificacao).toEqual(['CAM010227622000'])
+  })
+
+  it('deixa a lista de códigos vazia quando a nota não traz cProd', () => {
+    const linhas = agruparLinhas([item('CAMISETA SILK LOWKEY PRETO G', 39.805)], TIPOS)
+    expect(linhas[0].codigosIdentificacao).toEqual([])
+  })
+
+  it('não muda a chave de agrupamento por causa do código', () => {
+    // Guarda de regressão: se o código entrasse na chave, a tela de
+    // conferência passaria a mostrar uma linha por modelo, e não é isso que
+    // foi decidido — peça é marca+tipo+preço, cor e modelo não separam.
+    const comCodigo = (descricao: string, codigoProduto: string): ItemNota => ({
+      descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
+      codigoProduto, ncm: null, codigoBarras: null,
+    })
+
+    const linhas = agruparLinhas([
+      comCodigo('CAMISETA NAVAJO PRETO M', 'CAM010227622000M'),
+      comCodigo('CAMISETA NAVAJO CAQUI M', 'CAM010227628000M'),
+    ], TIPOS)
+
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].quantidade).toBe(2)
+  })
 })
 
 describe('página real da nota, de ponta a ponta', () => {

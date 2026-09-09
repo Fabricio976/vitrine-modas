@@ -182,6 +182,7 @@ export type LinhaFinal = {
   origem: string
   modelo: string | null
   codigosBarras: string[]
+  codigosIdentificacao: string[]
   // Chave de agrupamento da linha (ver agrupar.ts), gravada em
   // movimentos_estoque.nf_linha_chave -- é o que permite lançar só parte da
   // nota agora e completar o resto depois, sem duplicar o que já entrou.
@@ -220,6 +221,7 @@ export async function importarNota(
       origem: l.origem,
       modelo: l.modelo,
       codigos_barras: l.codigosBarras,
+      codigos_identificacao: l.codigosIdentificacao,
       chave: l.chave,
     })),
   })

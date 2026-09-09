@@ -36,6 +36,12 @@ describe('tipoUsaTamanhoLivre', () => {
     expect(tipoUsaTamanhoLivre('Vestido')).toBe(false)
     expect(tipoUsaTamanhoLivre('Boardshort')).toBe(false)
   })
+
+  it('bermuda usa numeração, como short e sunga', () => {
+    expect(tipoUsaTamanhoLivre('Bermuda')).toBe(true)
+    expect(tipoUsaTamanhoLivre('BERMUDAS')).toBe(false) // o alias plural é do catálogo, não daqui
+    expect(tipoUsaTamanhoLivre('Camiseta')).toBe(false)
+  })
 })
 
 describe('ordenarTamanhos', () => {

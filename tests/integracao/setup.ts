@@ -161,6 +161,7 @@ export async function limparRegistro(supabase: SupabaseClient, registro: Registr
     // Antes do item: a FK nao tem cascade de proposito, entao o delete do item
     // falharia e o registro de teste vazaria para o banco real.
     await clienteAdmin().from('codigos_barras').delete().in('item_id', registro.itens)
+    await clienteAdmin().from('codigos_identificacao').delete().in('item_id', registro.itens)
 
     await clienteAdmin().from('itens_estoque').delete().in('id', registro.itens)
   }
