@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { arredondarPreco, calcularPrecoVenda, custoComImposto } from '@/lib/preco'
+import {
+  ALIQUOTA_INTERNA_PB,
+  antecipacaoIcms,
+  arredondarPreco,
+  calcularPrecoVenda,
+  custoComImposto,
+} from '@/lib/preco'
 
 describe('arredondarPreco', () => {
   it('sobe até o próximo múltiplo de 5 descartando os centavos', () => {
@@ -86,5 +92,43 @@ describe('custoComImposto', () => {
 
   it('rejeita imposto negativo', () => {
     expect(() => custoComImposto(50, -1)).toThrow()
+  })
+})
+
+describe('antecipacaoIcms', () => {
+  it('completa a carga ate a aliquota interna da Paraiba', () => {
+    // Fornecedor no Nordeste recolhe 12% para a origem; faltam 8% para os 20%
+    // da PB, e e esse o valor da guia paga na entrada.
+    expect(antecipacaoIcms(12)).toBe(8)
+  })
+
+  it('acompanha a origem do fornecedor em vez de ser um numero fixo', () => {
+    // Sul/Sudeste recolhe 7% (Resolucao do Senado 22/1989) e mercadoria
+    // importada recolhe 4% (Resolucao 13/2012). Digitar 8 nesses casos erraria
+    // o custo em 5 e 8 pontos.
+    expect(antecipacaoIcms(7)).toBe(13)
+    expect(antecipacaoIcms(4)).toBe(16)
+  })
+
+  it('devolve zero quando a nota ja recolheu a aliquota interna inteira', () => {
+    // Compra dentro da Paraiba: nao ha diferenca a antecipar, e zero aqui e
+    // resposta, nao ausencia.
+    expect(antecipacaoIcms(ALIQUOTA_INTERNA_PB)).toBe(0)
+  })
+
+  it('nao chuta quando a nota nao trouxe aliquota', () => {
+    expect(antecipacaoIcms(null)).toBeNull()
+  })
+
+  it('nao inventa numero para aliquota acima da interna', () => {
+    // Diferenca negativa nao existe nesse mecanismo: significa que a leitura
+    // nao e de uma compra interestadual comum. Melhor pedir ao usuario do que
+    // gravar um custo plausivel e errado.
+    expect(antecipacaoIcms(25)).toBeNull()
+  })
+
+  it('mantem o resultado em centavos de ponto percentual', () => {
+    // 20 - 12.5 e 7.499999999999999 em ponto flutuante binario.
+    expect(antecipacaoIcms(12.5)).toBe(7.5)
   })
 })

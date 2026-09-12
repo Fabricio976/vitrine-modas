@@ -121,6 +121,50 @@
   border-bottom: none;
 }
 
+/*
+ * Os tamanhos de uma peca na venda, abertos dentro da propria linha da lista.
+ *
+ * Precisam de fundo proprio: `.opcao` usa o mesmo `--sup` do `.cartao`, entao
+ * sem isso os botoes sumiriam no cartao. O tom mais claro tambem amarra a
+ * bandeja a linha de cima, deixando obvio de qual peca sao esses tamanhos.
+ */
+.tamanhos-da-peca {
+  background: var(--sup2);
+  border-bottom: 1px solid var(--fio);
+  padding: 11px 15px 13px;
+}
+.tamanhos-da-peca:last-child {
+  border-bottom: none;
+}
+.tamanhos-da-peca .opcao {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 11px 8px;
+}
+/*
+ * O preco na lista de venda.
+ *
+ * La duas pecas costumam ter o mesmo nome e se distinguir SO pelo preco
+ * ("Camiseta" a R$45, R$60 e R$140), e o preco e tambem o que o cliente
+ * pergunta no balcao — entao ele deixa de ser legenda cinza e ganha os
+ * numerais da casa. Em /estoque continua discreto: la o que se procura e
+ * saldo, nao preco.
+ */
+.linha-clicavel .sub.preco {
+  font-family: "Bodoni Moda", Georgia, serif;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--txt2);
+  margin-top: 3px;
+}
+
+.tamanhos-da-peca .saldo {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--txt3);
+}
+
 .total {
   display: flex;
   justify-content: space-between;

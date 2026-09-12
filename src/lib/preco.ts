@@ -11,6 +11,49 @@
  * emitente porque a alíquota depende de NCM, regime e legislação estadual, que
  * mudam — quem sabe o número certo é a contabilidade quando a guia chega.
  */
+/**
+ * Aliquota interna do ICMS na Paraiba, onde a loja fica.
+ *
+ * Este numero nao vem da nota: e lei estadual. Hoje sao 20%, desde 01/01/2024
+ * (Lei 12.788/2023). Mudou duas vezes em dez anos — 17 para 18 em 2016 (Lei
+ * 10.507/2015) e 18 para 20 em 2024 — e nas duas a lei saiu em setembro para
+ * valer em janeiro, porque aumento de ICMS depende da anterioridade anual e
+ * dos noventa dias. De 2029 a 2032 a reforma tributaria reduz as aliquotas em
+ * 1/10 ao ano ate extinguir o imposto em 2033.
+ *
+ * Fica como constante, e nao em tabela de configuracao, porque `configuracoes`
+ * foi removida justamente por ser dado sem tela de edicao (migracao
+ * 20260831190000). E porque aqui o valor nao fica escondido: a conferencia da
+ * nota mostra a conta inteira ("20% PB - 12% da nota"), entao um numero
+ * desatualizado aparece na tela em vez de silenciar.
+ */
+export const ALIQUOTA_INTERNA_PB = 20
+
+/**
+ * Antecipacao do ICMS devida na entrada da mercadoria, derivada da nota.
+ *
+ * A antecipacao existe para completar a carga tributaria ate a aliquota
+ * interna do destino: o que a nota ja recolheu para o estado de origem e
+ * abatido e a loja paga a diferenca em guia separada. Por isso ela nao e um
+ * numero fixo — muda com a origem do fornecedor. Nordeste recolhe 12% e sobram
+ * 8%; Sul/Sudeste recolhe 7% e sobram 13%; mercadoria importada recolhe 4% e
+ * sobram 16%.
+ *
+ * `null` entra quando a leitura da nota nao trouxe aliquota, e `null` sai — a
+ * funcao nao chuta. Diferenca negativa (nota com aliquota acima da interna da
+ * PB) tambem devolve `null`: nao e uma compra interestadual comum, e inventar
+ * um numero ali gravaria custo errado. Nos dois casos quem informa o
+ * percentual e o usuario, avisado na tela de que a nota nao trouxe o ICMS.
+ */
+export function antecipacaoIcms(icmsDaNota: number | null): number | null {
+  if (icmsDaNota === null) return null
+  if (!Number.isFinite(icmsDaNota) || icmsDaNota < 0) return null
+  if (icmsDaNota > ALIQUOTA_INTERNA_PB) return null
+
+  // Centavos de ponto percentual: 20 - 12.5 nao pode virar 7.499999999999999.
+  return Math.round((ALIQUOTA_INTERNA_PB - icmsDaNota) * 100) / 100
+}
+
 export function custoComImposto(custo: number, impostoPercentual: number): number {
   if (custo < 0) throw new Error('Custo não pode ser negativo.')
   if (impostoPercentual < 0) throw new Error('Imposto não pode ser negativo.')

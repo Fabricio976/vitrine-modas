@@ -116,3 +116,58 @@ describe('parsearNotaXml', () => {
     expect(() => parsearNotaXml(semDescricao)).toThrow(/descrição ausente/)
   })
 })
+
+/** NF-e minima com um item so, para exercitar cada grupo de ICMS. */
+function notaComIcms(grupoIcms: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc><NFe><infNFe Id="NFe23260802851704000101550010001639251303693599">
+  <emit><xNome>FORNECEDOR TESTE LTDA</xNome><CNPJ>02851704000101</CNPJ></emit>
+  <det nItem="1">
+    <prod><cProd>X1</cProd><xProd>CAMISETA P</xProd><NCM>61091000</NCM>
+      <cEAN>SEM GTIN</cEAN><qCom>1</qCom><vUnCom>50.00</vUnCom><vProd>50.00</vProd></prod>
+    <imposto><ICMS>${grupoIcms}</ICMS></imposto>
+  </det>
+  <total><ICMSTot><vNF>50.00</vNF></ICMSTot></total>
+</infNFe></NFe></nfeProc>`
+}
+
+describe('parsearNotaXml: aliquota de ICMS do item', () => {
+  it('le o pICMS da nota real', () => {
+    const { itens } = parsearNotaXml(xml)
+    expect(itens.every((i) => i.icmsPercentual === 12)).toBe(true)
+  })
+
+  it('le o pICMS seja qual for o grupo de CST', () => {
+    const { itens } = parsearNotaXml(
+      notaComIcms('<ICMS00><orig>0</orig><CST>00</CST><vBC>50.00</vBC><pICMS>7.00</pICMS><vICMS>3.50</vICMS></ICMS00>'),
+    )
+    expect(itens[0].icmsPercentual).toBe(7)
+  })
+
+  it('devolve null quando o item nao tem aliquota nenhuma', () => {
+    // CST 40: isenta. Nao ha o que abater da aliquota interna, entao nao ha
+    // antecipacao a derivar — quem informa e o usuario.
+    const { itens } = parsearNotaXml(
+      notaComIcms('<ICMS40><orig>0</orig><CST>40</CST></ICMS40>'),
+    )
+    expect(itens[0].icmsPercentual).toBeNull()
+  })
+
+  it('devolve null quando a base de calculo e reduzida', () => {
+    // Com pRedBC a carga efetiva nao e o pICMS cheio: 12% sobre base reduzida
+    // em 30% pesa 8,4%, e a diferenca simples de aliquotas deixa de valer.
+    const { itens } = parsearNotaXml(
+      notaComIcms('<ICMS20><orig>0</orig><CST>20</CST><pRedBC>30.00</pRedBC><vBC>35.00</vBC><pICMS>12.00</pICMS><vICMS>4.20</vICMS></ICMS20>'),
+    )
+    expect(itens[0].icmsPercentual).toBeNull()
+  })
+
+  it('devolve null quando o imposto ja foi retido por substituicao', () => {
+    // ST e outro regime: o fornecedor ja reteve com MVA e nao ha antecipacao
+    // parcial a calcular por diferenca de aliquota.
+    const { itens } = parsearNotaXml(
+      notaComIcms('<ICMS10><orig>0</orig><CST>10</CST><vBC>50.00</vBC><pICMS>12.00</pICMS><vICMS>6.00</vICMS><vBCST>70.00</vBCST><pICMSST>20.00</pICMSST><vICMSST>8.00</vICMSST></ICMS10>'),
+    )
+    expect(itens[0].icmsPercentual).toBeNull()
+  })
+})

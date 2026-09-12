@@ -29,7 +29,7 @@ export function parsearNotaXml(xml: string): {
   const dets: unknown[] = Array.isArray(infNFe.det) ? infNFe.det : []
 
   const itens: ItemNota[] = dets.map((det, idx) => {
-    const detObj = det as { '@_nItem'?: string; prod?: Record<string, unknown> }
+    const detObj = det as { '@_nItem'?: string; prod?: Record<string, unknown>; imposto?: unknown }
     const prodObj = detObj.prod ?? {}
     const nItem = detObj['@_nItem'] ?? String(idx + 1)
     const cProd = texto(prodObj.cProd)
@@ -62,6 +62,7 @@ export function parsearNotaXml(xml: string): {
       codigoProduto: cProd,
       ncm: texto(prodObj.NCM),
       codigoBarras: gtin(prodObj.cEAN) ?? gtin(prodObj.cEANTrib),
+      icmsPercentual: icmsDoItem(detObj.imposto),
     }
   })
 
@@ -82,6 +83,43 @@ export function parsearNotaXml(xml: string): {
     },
     itens,
   }
+}
+
+/**
+ * Aliquota de ICMS que a nota recolheu para o estado de origem.
+ *
+ * E a partir dela que a conferencia deriva a antecipacao devida na entrada
+ * (`antecipacaoIcms` em lib/preco), em vez de o usuario digitar o percentual
+ * de cabeca a cada nota.
+ *
+ * Devolve `null` sempre que a diferenca simples de aliquotas deixa de valer,
+ * porque nesses casos um numero plausivel e pior que numero nenhum — ele
+ * gravaria custo errado sem nada na tela indicando:
+ *
+ * - sem `pICMS`: CST 40, 41, 50 e 60 (isenta, nao tributada, suspensao, ST ja
+ *   retido) nao tem aliquota nenhuma para abater;
+ * - com `pRedBC`: base reduzida, entao a carga efetiva nao e o `pICMS` cheio;
+ * - com ST no item: o imposto ja foi retido com MVA pelo fornecedor e a
+ *   entrada segue outro regime.
+ *
+ * Quando devolve `null` a tela pede o percentual ao usuario, dizendo o motivo.
+ */
+function icmsDoItem(imposto: unknown): number | null {
+  const grupo = (imposto as { ICMS?: unknown } | undefined)?.ICMS
+  if (typeof grupo !== 'object' || grupo === null) return null
+
+  // O layout da NF-e poe um unico filho dentro de <ICMS>, nomeado pelo CST
+  // (ICMS00, ICMS20, ICMSSN101...). Qual deles veio nao importa aqui; importa
+  // se ele traz aliquota utilizavel.
+  const dados = Object.values(grupo as Record<string, unknown>).find(
+    (v): v is Record<string, unknown> => typeof v === 'object' && v !== null,
+  )
+  if (!dados) return null
+
+  if (dados.pRedBC !== undefined) return null
+  if (dados.pICMSST !== undefined || dados.vICMSST !== undefined) return null
+
+  return numeroOuNulo(dados.pICMS)
 }
 
 function texto(v: unknown): string | null {

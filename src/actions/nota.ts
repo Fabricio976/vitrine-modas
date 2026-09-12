@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { extrairNota } from '@/lib/nf'
-import { agruparLinhas, type LinhaConferencia } from '@/lib/nf/agrupar'
+import { agruparLinhas, chaveDaPeca, type LinhaConferencia } from '@/lib/nf/agrupar'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
 import type { CabecalhoNota } from '@/lib/nf/cabecalho'
 import { sugerirParecido, normalizar } from '@/lib/texto'
@@ -130,10 +130,11 @@ async function analisarUm(
         ? (extracao.cabecalho.marcaConfiavel ? 'email' : 'razao-social')
         : null
 
-  // Guarda contra duplicata, por linha: uma importação anterior (parcial ou
-  // completa) desta mesma nota já carimbou em movimentos_estoque a chave de
-  // agrupamento de cada linha que lançou. Reabrir o mesmo arquivo filtra essas
-  // fora e sobra só o que ainda não foi para o estoque.
+  // Guarda contra duplicata, por peça: uma importação anterior (parcial ou
+  // completa) desta mesma nota já carimbou em movimentos_estoque o carimbo de
+  // cada peça que lançou -- e a peça é o par linha+tamanho, não a linha, já que
+  // uma linha da conferência vira uma peça de estoque por tamanho. Reabrir o
+  // mesmo arquivo filtra essas fora e sobra só o que ainda não foi.
   let linhas = agruparLinhas(extracao.itens, tipos)
   let jaImportada = false
   let linhasJaLancadas = 0
@@ -153,7 +154,18 @@ async function analisarUm(
       } else {
         const chavesLancadas = new Set(movsExistentes.map((m) => m.nf_linha_chave as string))
         const totalAntes = linhas.length
-        linhas = linhas.filter((l) => !chavesLancadas.has(l.chave))
+
+        // Uma linha pode ter só parte dos tamanhos lançada (o usuário lançou as
+        // peças acima de R$70 e deixou o resto). Aí ela volta com os tamanhos
+        // que faltam, e não some inteira nem reaparece inteira.
+        linhas = linhas
+          .map((l) => {
+            const tamanhos = l.tamanhos.filter((t) => !chavesLancadas.has(chaveDaPeca(l.chave, t.tamanho)))
+            if (tamanhos.length === l.tamanhos.length) return l
+            return { ...l, tamanhos, quantidade: tamanhos.reduce((s, t) => s + t.quantidade, 0) }
+          })
+          .filter((l) => l.tamanhos.length > 0)
+
         linhasJaLancadas = totalAntes - linhas.length
       }
     }

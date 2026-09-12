@@ -8,6 +8,14 @@ export type ItemNota = {
   codigoProduto: string | null
   ncm: string | null
   codigoBarras: string | null
+  /**
+   * Aliquota de ICMS que a nota recolheu para o estado de origem (`pICMS`).
+   *
+   * `null` quando a leitura nao tem esse dado — e ausencia de verdade, nao
+   * falha escondida: a conferencia da nota passa a pedir o imposto por fora em
+   * vez de derivar sozinha. So o XML preenche; DANFE em PDF nao.
+   */
+  icmsPercentual: number | null
 }
 
 // CST, CFOP, unidade, quantidade, valor unitário, valor total, e depois o que o
@@ -88,6 +96,10 @@ function parsearItensColunas(texto: string): ItemNota[] {
       codigoProduto: codigos[0] ?? null,
       ncm: codigos[1] ?? null,
       codigoBarras: null,
+      // O DANFE traz o % de ICMS na linha do item, mas colado a outros numeros
+      // pelo extrator de texto — ler dali erra em silencio. Fica por conta do
+      // usuario, que a tela avisa.
+      icmsPercentual: null,
     })
   }
 
@@ -153,6 +165,7 @@ function parsearItensLinx(texto: string): ItemNota[] {
           codigoProduto,
           ncm,
           codigoBarras: null,
+          icmsPercentual: null,
         })
       }
     } else {

@@ -10,7 +10,7 @@ const TIPOS: TipoComAliases[] = [
 
 const item = (descricao: string, valorUnitario: number): ItemNota => ({
   descricao, quantidade: 1, valorUnitario, valorTotal: valorUnitario,
-  codigoProduto: null, ncm: null, codigoBarras: null,
+  codigoProduto: null, ncm: null, codigoBarras: null, icmsPercentual: 12,
 })
 
 describe('agruparLinhas', () => {
@@ -25,19 +25,24 @@ describe('agruparLinhas', () => {
 
     expect(linhas).toHaveLength(1)
     expect(linhas[0].quantidade).toBe(3)
-    expect(linhas[0].tamanho).toBe('G')
+    expect(linhas[0].tamanhos.map((t) => t.tamanho)).toEqual(['G'])
     // A linha carrega o custo da nota; o preço só existe depois que a tela
     // aplica imposto e margem.
     expect(linhas[0].custoUnitario).toBe(39.805)
   })
 
-  it('separa por tamanho', () => {
+  it('junta os tamanhos numa linha só, guardando a divisão por dentro', () => {
+    // Decisão de 2026-09-12: a nota física traz o código uma vez, então a
+    // conferência mostra uma linha por produto. O estoque continua por
+    // tamanho, e é `tamanhos` que carrega isso até a gravação.
     const linhas = agruparLinhas([
       item('CAMISETA SILK LOWKEY PRETO M', 39.805),
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
     ], TIPOS)
 
-    expect(linhas).toHaveLength(2)
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].quantidade).toBe(2)
+    expect(linhas[0].tamanhos.map((t) => `${t.tamanho}:${t.quantidade}`)).toEqual(['M:1', 'G:1'])
   })
 
   it('separa por preço quando o custo difere', () => {
@@ -69,20 +74,23 @@ describe('agruparLinhas', () => {
       item('CAMISETA SILK LOWKEY BRANCO G', 39.805),
     ], TIPOS)
 
-    expect(linhas[0].origens).toEqual([
+    expect(linhas[0].tamanhos.flatMap((t) => t.origens)).toEqual([
       'CAMISETA SILK LOWKEY PRETO G',
       'CAMISETA SILK LOWKEY BRANCO G',
     ])
   })
 
-  it('agrupa pendências de tamanho separadamente do resto', () => {
+  it('mantém a peça sem tamanho como um tamanho próprio da linha', () => {
+    // Sem tamanho reconhecido o item vira peça pendente no estoque, então ele
+    // não pode se diluir na contagem de outro tamanho — fica com bucket
+    // `null` próprio dentro da linha.
     const linhas = agruparLinhas([
       item('CAMISETA SORTIDA', 39.805),
       item('CAMISETA SILK LOWKEY PRETO G', 39.805),
     ], TIPOS)
 
-    expect(linhas).toHaveLength(2)
-    expect(linhas.find((l) => l.tamanho === null)).toBeDefined()
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].tamanhos.map((t) => t.tamanho)).toEqual([null, 'G'])
   })
 
   it('respeita a quantidade da nota, não conta linhas', () => {
@@ -94,21 +102,54 @@ describe('agruparLinhas', () => {
   })
 
   it('junta os códigos de barras dos itens que caem na mesma linha', () => {
+    // Mesmo cProd nos dois (o código de identificação também entra na chave
+    // desde 2026-09-10) — o que este teste verifica é o código de BARRAS
+    // acumulando, não o de identificação; cada unidade pode ter uma etiqueta
+    // EAN própria mesmo dentro do mesmo modelo.
     const itens = [
       { descricao: 'BOARDSHORT AZUL 42', quantidade: 1, valorUnitario: 87.15,
-        valorTotal: 87.15, codigoProduto: 'A42', ncm: null, codigoBarras: '7891111111118' },
+        valorTotal: 87.15, codigoProduto: 'A42', ncm: null, codigoBarras: '7891111111118',
+        icmsPercentual: 12 },
       { descricao: 'BOARDSHORT VERDE 42', quantidade: 2, valorUnitario: 87.15,
-        valorTotal: 174.30, codigoProduto: 'V42', ncm: null, codigoBarras: '7892222222225' },
+        valorTotal: 174.30, codigoProduto: 'A42', ncm: null, codigoBarras: '7892222222225',
+        icmsPercentual: 12 },
     ]
     const [linha] = agruparLinhas(itens, [])
 
     expect(linha.quantidade).toBe(3)
-    expect(linha.codigosBarras).toEqual(['7891111111118', '7892222222225'])
+    expect(linha.tamanhos).toHaveLength(1)
+    expect(linha.tamanhos[0].codigosBarras).toEqual(['7891111111118', '7892222222225'])
   })
 
   it('ignora item sem código de barras sem furar a lista', () => {
     const linhas = agruparLinhas([item('CAMISETA P', 10)], [])
-    expect(linhas[0].codigosBarras).toEqual([])
+    expect(linhas[0].tamanhos[0].codigosBarras).toEqual([])
+  })
+
+  it('não deixa o código de barras de um tamanho vazar para outro', () => {
+    // O EAN é do tamanho, não do produto: a bermuda 42 e a 46 têm códigos
+    // diferentes. Se os dois ficassem na linha inteira, cada peça de estoque
+    // herdaria os dois e o leitor abriria a peça errada na venda.
+    // Como na nota de verdade: um cProd por tamanho, e é a remoção do sufixo
+    // que faz os dois caírem no mesmo código de identificação.
+    const bermuda = (descricao: string, codigoProduto: string, codigoBarras: string): ItemNota => ({
+      descricao, quantidade: 1, valorUnitario: 87.15, valorTotal: 87.15,
+      codigoProduto, ncm: null, codigoBarras, icmsPercentual: 12,
+    })
+
+    const linhas = agruparLinhas([
+      bermuda('BOARDSHORT ULTRALIGHT 42', 'BER10011796200042', '7893613989328'),
+      bermuda('BOARDSHORT ULTRALIGHT 46', 'BER10011796200046', '7893613989342'),
+    ], [])
+
+    expect(linhas).toHaveLength(1)
+    const [linha] = linhas
+    expect(linha.codigosIdentificacao).toEqual(['BER100117962000'])
+
+    expect(linha.tamanhos.map((t) => [t.tamanho, t.codigosBarras])).toEqual([
+      ['42', ['7893613989328']],
+      ['46', ['7893613989342']],
+    ])
   })
 
   it('extrai o modelo (sem cor) para a linha agrupada', () => {
@@ -125,13 +166,15 @@ describe('agruparLinhas', () => {
     expect(linhas[0].modelo).toBeNull()
   })
 
-  it('acumula os códigos de identificação das peças que caem na mesma linha', () => {
-    // Caso real da nota da Ondas: três modelos diferentes, mesmo tipo, mesmo
-    // tamanho e mesmo custo caem numa linha só de estoque — e ela fica com os
-    // três códigos, porque nenhum deles é "o" código da linha.
+  it('separa em linhas diferentes peças de código de identificação diferente', () => {
+    // Decisão de 2026-09-10, ajustada em 2026-09-12: a conferência agrupa por
+    // tipo+preço+código. Três modelos diferentes (três códigos), mesmo
+    // tipo/tamanho/custo, viram três linhas
+    // — fica mais fácil bater cada linha com a nota física. O agrupamento em
+    // /estoque continua por marca+tipo+preço, sem código (ver agrupar-pecas.ts).
     const comCodigo = (descricao: string, codigoProduto: string): ItemNota => ({
       descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
-      codigoProduto, ncm: null, codigoBarras: null,
+      codigoProduto, ncm: null, codigoBarras: null, icmsPercentual: 12,
     })
 
     const linhas = agruparLinhas([
@@ -140,16 +183,30 @@ describe('agruparLinhas', () => {
       comCodigo('CAMISETA GREEN SING OFF WHITE M', 'CAM010227701107M'),
     ], TIPOS)
 
-    expect(linhas).toHaveLength(1)
-    expect(linhas[0].codigosIdentificacao).toEqual([
-      'CAM010227622000', 'CAM010227628000', 'CAM010227701107',
+    expect(linhas).toHaveLength(3)
+    expect(linhas.map((l) => l.codigosIdentificacao)).toEqual([
+      ['CAM010227622000'], ['CAM010227628000'], ['CAM010227701107'],
     ])
+    expect(linhas.every((l) => l.quantidade === 1)).toBe(true)
+  })
+
+  it('sem código de identificação, continua juntando por tipo+tamanho+preço como antes', () => {
+    // Nota sem cProd (PDF/texto que não expõe o código, ou peça digitada à
+    // mão): sem código pra distinguir, o comportamento antigo se preserva.
+    const linhas = agruparLinhas([
+      item('CAMISETA SILK LOWKEY PRETO G', 39.805),
+      item('CAMISETA SILK LOWKEY BRANCO G', 39.805),
+    ], TIPOS)
+
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].quantidade).toBe(2)
+    expect(linhas[0].codigosIdentificacao).toEqual([])
   })
 
   it('não repete o mesmo código de identificação na linha', () => {
     const comCodigo = (descricao: string): ItemNota => ({
       descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
-      codigoProduto: 'CAM010227622000M', ncm: null, codigoBarras: null,
+      codigoProduto: 'CAM010227622000M', ncm: null, codigoBarras: null, icmsPercentual: 12,
     })
 
     const linhas = agruparLinhas([comCodigo('CAMISETA NAVAJO PRETO M'), comCodigo('CAMISETA NAVAJO PRETO M')], TIPOS)
@@ -162,18 +219,18 @@ describe('agruparLinhas', () => {
     expect(linhas[0].codigosIdentificacao).toEqual([])
   })
 
-  it('não muda a chave de agrupamento por causa do código', () => {
-    // Guarda de regressão: se o código entrasse na chave, a tela de
-    // conferência passaria a mostrar uma linha por modelo, e não é isso que
-    // foi decidido — peça é marca+tipo+preço, cor e modelo não separam.
+  it('junta peças de código igual mesmo com descrições diferentes', () => {
+    // Guarda de regressão pro caso oposto: código igual é o que decide juntar,
+    // não a descrição. Confirma que a chave nova não regrediu pra "nunca
+    // junta" — só passou a exigir código igual, além de tipo+tamanho+preço.
     const comCodigo = (descricao: string, codigoProduto: string): ItemNota => ({
       descricao, quantidade: 1, valorUnitario: 57.75, valorTotal: 57.75,
-      codigoProduto, ncm: null, codigoBarras: null,
+      codigoProduto, ncm: null, codigoBarras: null, icmsPercentual: 12,
     })
 
     const linhas = agruparLinhas([
       comCodigo('CAMISETA NAVAJO PRETO M', 'CAM010227622000M'),
-      comCodigo('CAMISETA NAVAJO CAQUI M', 'CAM010227628000M'),
+      comCodigo('CAMISETA NAVAJO CAQUI M', 'CAM010227622000M'),
     ], TIPOS)
 
     expect(linhas).toHaveLength(1)
@@ -185,26 +242,44 @@ describe('página real da nota, de ponta a ponta', () => {
   const texto = readFileSync('tests/fixtures/danfe-maresia.txt', 'utf-8')
   const linhas = agruparLinhas(parsearItensDanfe(texto), TIPOS)
 
-  it('transforma as 9 linhas da nota em 6 linhas de estoque', () => {
-    expect(linhas).toHaveLength(6)
+  it('transforma as 9 linhas da nota em 3 linhas de conferência', () => {
+    // Eram 6 até 2026-09-11, uma por tamanho. Com o tamanho fora da chave
+    // sobram os 3 produtos que a nota realmente tem.
+    expect(linhas).toHaveLength(3)
   })
 
   it('preserva a contagem de peças', () => {
     expect(linhas.reduce((t, l) => t + l.quantidade, 0)).toBe(9)
   })
 
-  it('produz exatamente as linhas esperadas, com o custo da nota', () => {
+  it('produz exatamente as linhas esperadas, com o custo da nota e a grade', () => {
     const resumo = linhas
-      .map((l) => `${l.tamanho} ${l.quantidade}x ${l.custoUnitario}`)
+      .map((l) => `${l.codigosIdentificacao[0]} ${l.quantidade}x ${l.custoUnitario} ${l.tamanhos.map((t) => `${t.tamanho}:${t.quantidade}`).join(',')}`)
       .sort()
 
     expect(resumo).toEqual([
-      'G 1x 42.655',
-      'G 3x 39.805',
-      'M 1x 39.805',
-      'M 2x 42.655',
-      'P 1x 42.655',
-      'P 1x 48.355',
+      '10003273 4x 39.805 M:1,G:3',
+      '10003277 4x 42.655 P:1,M:2,G:1',
+      '10123598 1x 48.355 P:1',
     ])
+  })
+
+  it('carrega a alíquota de ICMS da nota para a linha', () => {
+    const linhas = agruparLinhas([item('CAMISETA SILK G', 39.805)], TIPOS)
+    expect(linhas[0].icmsPercentual).toBe(12)
+  })
+
+  it('zera a alíquota quando itens da mesma linha discordam', () => {
+    // Uma linha vira um custo só no estoque, então não há onde guardar duas
+    // antecipações diferentes. Melhor perder a derivação e pedir o percentual
+    // do que gravar o custo de um item com o imposto do outro.
+    const nacional = { ...item('CAMISETA SILK G', 39.805), icmsPercentual: 12 }
+    const importado = { ...item('CAMISETA SILK G', 39.805), icmsPercentual: 4 }
+
+    const linhas = agruparLinhas([nacional, importado], TIPOS)
+
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].quantidade).toBe(2)
+    expect(linhas[0].icmsPercentual).toBeNull()
   })
 })

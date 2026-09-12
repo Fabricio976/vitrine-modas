@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
@@ -8,7 +8,7 @@ import { IconeCheck, IconeSetaEsquerda, IconeLixeira, IconeLupa, IconeCodigoBarr
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
-import { ordenarTamanhos } from '@/lib/tamanhos'
+import { agruparEmPecas, type Peca } from '@/lib/estoque/agrupar-pecas'
 import { normalizar } from '@/lib/texto'
 import { validarRateio, type Pagamento, type FormaPagamento } from '@/lib/pagamentos'
 import { reaisDePercentual, percentualDeReais, distribuirDesconto, distribuirAcrescimo } from '@/lib/desconto'
@@ -34,8 +34,7 @@ type ItemCarrinho = {
 
 type Passo =
   | { nome: 'marca' }
-  | { nome: 'tamanho'; marca: string }
-  | { nome: 'peca'; marca: string; tamanho: string | null }
+  | { nome: 'peca'; marca: string }
   | { nome: 'carrinho' }
   | { nome: 'pagamento' }
   | { nome: 'descontoPagamento'; forma: 'pix' | 'dinheiro' }
@@ -58,6 +57,8 @@ export function TelaVender() {
   const [clientes, setClientes] = useState<ClienteLocal[]>([])
   const [carregando, setCarregando] = useState(true)
   const [passo, setPasso] = useState<Passo>({ nome: 'marca' })
+  // Peça aberta na lista de venda: os botões de tamanho aparecem dentro dela.
+  const [pecaAberta, setPecaAberta] = useState<string | null>(null)
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([])
   const [descontoReais, setDescontoReais] = useState(0)
   const [acrescimoReais, setAcrescimoReais] = useState(0)
@@ -103,12 +104,10 @@ export function TelaVender() {
       case 'confirmado':
         novaVenda()
         return true
-      case 'tamanho':
-        setPasso({ nome: 'marca' })
-        return true
       case 'peca':
         setBuscaPeca('')
-        setPasso({ nome: 'tamanho', marca: passo.marca })
+        setPecaAberta(null)
+        setPasso({ nome: 'marca' })
         return true
       case 'carrinho':
         setPasso({ nome: 'marca' })
@@ -157,14 +156,13 @@ export function TelaVender() {
   )
   const totalLiquido = Math.max(0, subtotal - descontoReais + acrescimoReais)
 
-  function tamanhosDaMarca(marca: string) {
-    const linhas = catalogo.filter((i) => i.marca === marca && i.saldo > 0)
-    const tamanhos = [...new Set(linhas.map((i) => i.tamanho))]
-    return ordenarTamanhos(tamanhos)
-  }
-
-  function pecasDaSelecao(marca: string, tamanho: string | null) {
-    return catalogo.filter((i) => i.marca === marca && i.tamanho === tamanho && i.saldo > 0)
+  /**
+   * As peças da marca, agrupadas igual a /estoque: marca + tipo + preço, com
+   * os tamanhos por dentro. Mesma função das duas telas de propósito — o que o
+   * dono vê na arara e o que a atendente vê na venda têm que ser a mesma peça.
+   */
+  function pecasDaMarca(marca: string): Peca<LinhaCatalogo>[] {
+    return agruparEmPecas(catalogo.filter((i) => i.marca === marca && i.saldo > 0))
   }
 
   async function aoLerCodigo(codigo: string) {
@@ -392,7 +390,7 @@ export function TelaVender() {
           ) : (
             <div className="opcoes duas">
               {marcasDisponiveis.map((marca) => (
-                <button key={marca} className="opcao centro" onClick={() => setPasso({ nome: 'tamanho', marca })}>
+                <button key={marca} className="opcao centro" onClick={() => setPasso({ nome: 'peca', marca })}>
                   {marca}
                 </button>
               ))}
@@ -419,44 +417,13 @@ export function TelaVender() {
     )
   }
 
-  // ===================== B2 — tamanho =====================
-  if (passo.nome === 'tamanho') {
-    const tamanhos = tamanhosDaMarca(passo.marca)
-    return (
-      <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => setPasso({ nome: 'marca' })}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">{passo.marca}</span>
-          <span className="direita">{carrinho.length === 0 ? 'Carrinho vazio' : `${carrinho.length} peças`}</span>
-        </div>
-        <div className="corpo comdoca">
-          <div className="passo">Qual tamanho?</div>
-          <div className="opcoes tres">
-            {tamanhos.map((tam) => (
-              <button
-                key={tam ?? '—'}
-                className="opcao centro"
-                onClick={() => setPasso({ nome: 'peca', marca: passo.marca, tamanho: tam })}
-              >
-                {tam ?? 'sem tam.'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <Doca />
-      </div>
-    )
-  }
-
-  // ===================== B3 — peça =====================
+  // ===================== B2 — peça =====================
   if (passo.nome === 'peca') {
-    const todasAsPecas = pecasDaSelecao(passo.marca, passo.tamanho)
+    const todasAsPecas = pecasDaMarca(passo.marca)
     const termo = normalizar(buscaPeca)
     const pecas = termo
       ? todasAsPecas.filter(
-          (linha) => normalizar(`${linha.tipo} ${linha.modelo ?? ''}`).includes(termo) || formatarReal(linha.preco).includes(termo),
+          (peca) => normalizar(`${peca.tipo} ${peca.modelo ?? ''}`).includes(termo) || formatarReal(peca.preco).includes(termo),
         )
       : todasAsPecas
 
@@ -467,15 +434,16 @@ export function TelaVender() {
             className="voltar"
             onClick={() => {
               setBuscaPeca('')
-              setPasso({ nome: 'tamanho', marca: passo.marca })
+              setPecaAberta(null)
+              setPasso({ nome: 'marca' })
             }}
           >
             <IconeSetaEsquerda width={20} height={20} />
           </button>
-          <span className="titulo">
-            {passo.marca} · {passo.tamanho ?? 'sem tam.'}
+          <span className="titulo">{passo.marca}</span>
+          <span className="direita">
+            {carrinho.length === 0 ? 'Carrinho vazio' : `${carrinho.length} peça${carrinho.length === 1 ? '' : 's'}`}
           </span>
-          <span className="direita">{carrinho.length === 0 ? 'Carrinho vazio' : `${carrinho.length} peças`}</span>
         </div>
         <div className="corpo comdoca">
           <div className="passo">Qual peça?</div>
@@ -499,19 +467,62 @@ export function TelaVender() {
               <div className="destaque">Nada encontrado</div>
             </div>
           ) : (
-            <div className="opcoes">
-              {pecas.map((linha) => (
-                <button key={linha.id} className="opcao" onClick={() => adicionarAoCarrinho(linha)}>
-                  <span>
-                    {linha.tipo}{linha.modelo ? ` ${linha.modelo}` : ''}
-                    <br />
-                    <span className="contagem">
-                      {linha.marca} · {linha.tamanho ?? 'sem tam.'} · R$ {formatarReal(linha.preco)}
-                    </span>
-                  </span>
-                  <span className={`chip ${linha.saldo <= 1 ? 'atencao' : 'ouro'}`}>{linha.saldo} peça{linha.saldo > 1 ? 's' : ''}</span>
-                </button>
-              ))}
+            <div className="cartao lista">
+              {/* Fragment, e nao um <div> por peca: a borda que separa as
+                  linhas vem de `.linha-clicavel` com `:last-child` desligando a
+                  ultima. Dentro de um wrapper proprio toda linha seria a
+                  ultima, e a lista ficaria sem divisao nenhuma. */}
+              {pecas.map((peca) => {
+                const aberta = pecaAberta === peca.chave
+                return (
+                  <Fragment key={peca.chave}>
+                    <button
+                      className="linha-clicavel"
+                      onClick={() => setPecaAberta(aberta ? null : peca.chave)}
+                    >
+                      <div className="info">
+                        <div className="nome flex items-center gap-1.5 flex-wrap">
+                          <span>{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''}</span>
+                          {peca.itens.map((item) => (
+                            <span
+                              key={item.id}
+                              className={`badge-tamanho${item.saldo === 1 ? ' atencao' : ''}`}
+                            >
+                              {item.tamanho ?? 'sem tam.'}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="sub preco">R$ {formatarReal(peca.preco)}</div>
+                      </div>
+                      <span className={`chip ${peca.saldo <= 1 ? 'atencao' : 'ouro'}`}>{peca.saldo}</span>
+                    </button>
+
+                    {/* Os tamanhos viram botões aqui mesmo: escolher um já joga
+                        a peça no carrinho, sem uma tela a mais no meio. */}
+                    {aberta && (
+                      <div className="tamanhos-da-peca">
+                        <div className="opcoes tres">
+                          {peca.itens.map((item) => (
+                            <button
+                              key={item.id}
+                              className="opcao"
+                              onClick={() => {
+                                setPecaAberta(null)
+                                adicionarAoCarrinho(item)
+                              }}
+                            >
+                              {item.tamanho ?? 'sem tam.'}
+                              <span className="saldo">
+                                {item.saldo} peça{item.saldo === 1 ? '' : 's'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </Fragment>
+                )
+              })}
             </div>
           )}
         </div>
@@ -529,7 +540,9 @@ export function TelaVender() {
             <IconeSetaEsquerda width={20} height={20} />
           </button>
           <span className="titulo">Carrinho</span>
-          <span className="direita">{carrinho.length} peças</span>
+          <span className="direita">
+            {carrinho.length} peça{carrinho.length === 1 ? '' : 's'}
+          </span>
         </div>
         <div className="corpo">
           {carrinho.length === 0 ? (
