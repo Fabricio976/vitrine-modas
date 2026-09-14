@@ -13,6 +13,15 @@ export type VendaDoDia = {
   id: string
   hora: string
   total: number
+  /**
+   * A parte desta venda que saiu fiado — zero na esmagadora maioria delas.
+   *
+   * Sai da soma do dia porque ainda não é receita: desde 2026-09-14 o fiado só
+   * conta quando o cliente paga, e aí entra no mês do pagamento. A linha da
+   * venda continua mostrando `total`, porque a venda foi aquilo mesmo; quem
+   * explica a diferença é o rótulo "Fiado" que já aparece nela.
+   */
+  fiado: number
   desconto: number
   formasPagamento: string[] // Uma venda pode ter mais de uma: "à vista + fiado"
   status: string
@@ -20,6 +29,22 @@ export type VendaDoDia = {
 }
 
 export type VendaDoMes = VendaDoDia & { dia: string }
+
+/**
+ * Um fiado recebido depois, que na tela do dia vira uma linha própria.
+ *
+ * Sem essas linhas a soma dos dias não fecharia com o total do mês: o dinheiro
+ * entrou num dia em que pode não ter havido venda nenhuma, e a tela pareceria
+ * quebrada.
+ */
+export type RecebimentoFiado = {
+  id: string
+  dia: string
+  hora: string
+  cliente: string
+  valor: number
+  forma: string
+}
 
 // As duas listagens leem a mesma coisa; só a janela de tempo muda. Manter dois
 // selects em paralelo fazia uma delas ganhar campo novo e a outra não.
@@ -45,6 +70,9 @@ function paraVendaDoMes(v: VendaBruta): VendaDoMes {
     dia: dataNaLoja(new Date(v.criado_em)),
     hora: horaNaLoja(v.criado_em),
     total: Number(v.total_liquido),
+    fiado: v.venda_pagamentos
+      .filter((p) => p.forma === 'fiado')
+      .reduce((soma, p) => soma + Number(p.valor), 0),
     desconto: Number(v.desconto_total),
     formasPagamento: v.venda_pagamentos.map((p) => p.forma),
     status: v.status,
@@ -86,6 +114,65 @@ export async function listarVendasDoMes(mesIso?: string): Promise<VendaDoMes[]> 
   }
 
   return ((data ?? []) as unknown as VendaBruta[]).map(paraVendaDoMes)
+}
+
+// Mesma dupla de janelas das vendas, pelo mesmo motivo: a tela do dia mostra
+// hoje quando está no mês corrente e o mês inteiro quando você volta no tempo.
+const CAMPOS_RECEBIMENTO = 'id, criado_em, valor, forma, clientes(nome)'
+
+type RecebimentoBruto = {
+  id: string
+  criado_em: string
+  valor: number
+  forma: string
+  clientes: { nome: string }
+}
+
+function paraRecebimento(r: RecebimentoBruto): RecebimentoFiado {
+  return {
+    id: r.id,
+    dia: dataNaLoja(new Date(r.criado_em)),
+    hora: horaNaLoja(r.criado_em),
+    cliente: r.clientes.nome,
+    valor: Number(r.valor),
+    forma: r.forma,
+  }
+}
+
+export async function listarRecebimentosDoDia(): Promise<RecebimentoFiado[]> {
+  const supabase = await criarClienteServidor()
+
+  const { data, error } = await supabase
+    .from('pagamentos_fiado')
+    .select(CAMPOS_RECEBIMENTO)
+    .gte('criado_em', inicioDoDiaNaLoja())
+    .order('criado_em', { ascending: false })
+
+  if (error) {
+    console.error('listarRecebimentosDoDia:', error.message)
+    throw new Error('Não foi possível carregar os fiados recebidos hoje.')
+  }
+
+  return ((data ?? []) as unknown as RecebimentoBruto[]).map(paraRecebimento)
+}
+
+export async function listarRecebimentosDoMes(mesIso?: string): Promise<RecebimentoFiado[]> {
+  const supabase = await criarClienteServidor()
+  const { inicio, fim } = limitesDoMesNaLoja(mesIso ?? inicioDoMesNaLoja())
+
+  const { data, error } = await supabase
+    .from('pagamentos_fiado')
+    .select(CAMPOS_RECEBIMENTO)
+    .gte('criado_em', inicio)
+    .lt('criado_em', fim)
+    .order('criado_em', { ascending: false })
+
+  if (error) {
+    console.error('listarRecebimentosDoMes:', error.message)
+    throw new Error('Não foi possível carregar os fiados recebidos no mês.')
+  }
+
+  return ((data ?? []) as unknown as RecebimentoBruto[]).map(paraRecebimento)
 }
 
 export async function estornarVenda(vendaId: string): Promise<{ erro?: string }> {

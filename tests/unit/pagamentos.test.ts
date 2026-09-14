@@ -78,4 +78,34 @@ describe('validarRateio', () => {
       erro: 'Uma venda só pode ter um fiado.',
     })
   })
+
+  // Desconto de 100%: a peca sai de graca. E a UNICA venda que fecha sem
+  // pagamento nenhum, porque `venda_pagamentos.valor` tem check (valor > 0) —
+  // "pagou R$ 0" nao e representavel no banco.
+  describe('venda de graca (desconto de 100%)', () => {
+    it('aceita total zero com lista vazia', () => {
+      expect(validarRateio(0, [])).toEqual({ ok: true })
+    })
+
+    it('recusa pagamento numa venda de total zero', () => {
+      expect(validarRateio(0, [avista(10)])).toEqual({
+        ok: false,
+        erro: 'Venda de graça não tem forma de pagamento.',
+      })
+    })
+
+    // Sem a ordem certa das checagens, a lista vazia caía em "Escolha ao menos
+    // uma forma de pagamento" e o brinde ficava impossível de fechar na tela.
+    it('nao cai na mensagem de lista vazia', () => {
+      const r = validarRateio(0, [])
+      expect(r.ok ? null : r.erro).not.toBe('Escolha ao menos uma forma de pagamento.')
+    })
+
+    it('trata centavo como venda normal, nao como brinde', () => {
+      expect(validarRateio(0.01, [])).toEqual({
+        ok: false,
+        erro: 'Escolha ao menos uma forma de pagamento.',
+      })
+    })
+  })
 })

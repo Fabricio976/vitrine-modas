@@ -44,6 +44,19 @@ function emReais(centavos: number): string {
 }
 
 export function validarRateio(totalLiquido: number, pagamentos: Pagamento[]): Rateio {
+  const alvo = emCentavos(totalLiquido)
+
+  // Peca dada de graca (desconto de 100%) fecha com ZERO pagamentos, e essa e
+  // a unica venda que pode. Nao da para representar de outro jeito: o banco
+  // recusa linha de pagamento com `check (valor > 0)`, entao "pagou R$ 0" nao
+  // existe. Precisa vir antes da checagem de lista vazia, senao a tela barra o
+  // brinde antes de chegar aqui.
+  if (alvo === 0) {
+    return pagamentos.length === 0
+      ? { ok: true }
+      : { ok: false, erro: 'Venda de graça não tem forma de pagamento.' }
+  }
+
   if (pagamentos.length === 0) {
     return { ok: false, erro: 'Escolha ao menos uma forma de pagamento.' }
   }
@@ -66,7 +79,6 @@ export function validarRateio(totalLiquido: number, pagamentos: Pagamento[]): Ra
     return { ok: false, erro: 'Uma venda só pode ter um fiado.' }
   }
 
-  const alvo = emCentavos(totalLiquido)
   const soma = pagamentos.reduce((acc, p) => acc + emCentavos(p.valor), 0)
 
   if (soma < alvo) return { ok: false, erro: `Falta R$ ${emReais(alvo - soma)} para fechar a venda.` }

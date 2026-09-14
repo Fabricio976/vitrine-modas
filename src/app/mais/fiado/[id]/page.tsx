@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
-import { invalidarFiado } from '@/lib/cache/invalidar'
+import { invalidarFiado, invalidarVendas } from '@/lib/cache/invalidar'
 import { useParams, useRouter } from 'next/navigation'
 import { extratoDoCliente, receberPagamento, listarDevedores, type FormaRecebimento } from '@/actions/fiado'
 import { rotuloDaForma } from '@/lib/pagamentos'
@@ -46,6 +46,11 @@ export default function PaginaClienteFiado() {
     setRecebendo(false)
     setValor('')
     invalidarFiado()
+    // Desde 2026-09-14 receber fiado é o que transforma aquela venda em
+    // receita, então isto mexe no "Vendido no mês" e no painel — não só no
+    // saldo do cliente. Sem esta linha o dinheiro entra e a tela do dia
+    // continua mostrando o valor velho até o cache expirar sozinho.
+    invalidarVendas()
   }
 
   if (carregando) {

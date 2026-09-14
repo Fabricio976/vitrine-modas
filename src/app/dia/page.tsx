@@ -15,7 +15,11 @@ import { capitalizar } from '@/lib/texto'
 import { plural } from '@/lib/plural'
 import { rotuloMes, mesAnterior, mesSeguinte, ultimosMeses } from '@/lib/mes'
 import { rotuloDaForma } from '@/lib/pagamentos'
-import { listarVendasDoMes, listarVendasDoDia, estornarVenda, type VendaDoMes } from '@/actions/vendas'
+import {
+  listarVendasDoMes, listarVendasDoDia, estornarVenda,
+  listarRecebimentosDoMes, listarRecebimentosDoDia,
+  type VendaDoMes, type RecebimentoFiado,
+} from '@/actions/vendas'
 import { resumoDoMes } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
 
@@ -28,6 +32,27 @@ function rotuloDia(dia: string, hoje: string): string {
   }
   const semanaLonga = data.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: FUSO_LOJA })
   return `${capitalizar(semanaLonga)}, ${numerico}`
+}
+
+/**
+ * A lista do dia mistura duas coisas desde 2026-09-14: venda e fiado recebido.
+ *
+ * As duas entram no total do mês pelo mesmo motivo — dinheiro que entrou — só
+ * que por caminhos diferentes: a venda pelo que foi pago na hora, o
+ * recebimento pelo que estava em aberto. Sem a segunda na lista, um dia em que
+ * só chegou fiado apareceria vazio e os dias não somariam o total do mês.
+ */
+type LinhaDoDia =
+  | { tipo: 'venda'; hora: string; venda: VendaDoMes }
+  | { tipo: 'recebimento'; hora: string; recebimento: RecebimentoFiado }
+
+/** Quanto esta linha soma no total do dia. */
+function valorContabilizado(linha: LinhaDoDia): number {
+  if (linha.tipo === 'recebimento') return linha.recebimento.valor
+  // Estornada não conta, e a parte fiado ainda não é receita — ela entra no
+  // dia em que o cliente pagar.
+  if (linha.venda.status !== 'concluida') return 0
+  return linha.venda.total - linha.venda.fiado
 }
 
 export default function PaginaDia() {
@@ -49,6 +74,21 @@ export default function PaginaDia() {
     fetcherVendas
   )
 
+  // Fiado recebido é dinheiro que entrou num dia que pode não ter tido venda
+  // nenhuma. Sem buscar isso, a soma dos dias não fecharia com o total do mês.
+  const fetcherRecebimentos = async () => {
+    if (isMesAtual) {
+      const lista = await listarRecebimentosDoDia()
+      return lista.map(r => ({ ...r, dia: hoje }))
+    }
+    return listarRecebimentosDoMes(mesIso)
+  }
+
+  const { data: recebimentos = [], isLoading: carregandoRecebimentos, error: erroRecebimentos } = useSWR(
+    isMesAtual ? chaves.diaRecebimentosHoje() : chaves.diaRecebimentosDoMes(mesIso),
+    fetcherRecebimentos
+  )
+
   const { data: resumo, isLoading: carregandoResumo, error: erroResumo } = useSWR(
     chaves.painelResumo(mesIso),
     () => resumoDoMes(mesIso)
@@ -56,8 +96,8 @@ export default function PaginaDia() {
 
   const receitaLiquida = resumo?.receitaLiquida ?? 0
   const pecas = resumo?.pecas ?? 0
-  const carregando = carregandoVendas || carregandoResumo
-  const erroCarregamento = erroVendas ?? erroResumo
+  const carregando = carregandoVendas || carregandoRecebimentos || carregandoResumo
+  const erroCarregamento = erroVendas ?? erroRecebimentos ?? erroResumo
 
   const [vendaAberta, setVendaAberta] = useState<VendaDoMes | null>(null)
   const [estornando, setEstornando] = useState(false)
@@ -78,14 +118,21 @@ export default function PaginaDia() {
   const mesesParaEscolher = useMemo(() => ultimosMeses(mesAtual, 12).reverse(), [mesAtual])
 
   const grupos = useMemo(() => {
-    const porDia = new Map<string, VendaDoMes[]>()
-    for (const v of vendas) {
-      const lista = porDia.get(v.dia) ?? []
-      lista.push(v)
-      porDia.set(v.dia, lista)
+    const porDia = new Map<string, LinhaDoDia[]>()
+    const empilhar = (dia: string, linha: LinhaDoDia) => {
+      const lista = porDia.get(dia) ?? []
+      lista.push(linha)
+      porDia.set(dia, lista)
     }
-    return [...porDia.entries()]
-  }, [vendas])
+
+    for (const v of vendas) empilhar(v.dia, { tipo: 'venda', hora: v.hora, venda: v })
+    for (const r of recebimentos) empilhar(r.dia, { tipo: 'recebimento', hora: r.hora, recebimento: r })
+
+    // As duas consultas já vêm ordenadas, mas intercalá-las desfaz a ordem —
+    // por isso a ordenação explícita aqui, e não confiança no order do select.
+    for (const lista of porDia.values()) lista.sort((a, b) => b.hora.localeCompare(a.hora))
+    return [...porDia.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+  }, [vendas, recebimentos])
 
   const diasComVenda = useMemo(
     () => new Set(vendas.filter((v) => v.status === 'concluida').map((v) => v.dia)).size,
@@ -227,21 +274,41 @@ export default function PaginaDia() {
           </div>
         ) : (
           <div className="cartao lista">
-            {grupos.map(([dia, doDia]) => {
-              const soma = doDia.filter((v) => v.status === 'concluida').reduce((acc, v) => acc + v.total, 0)
+            {grupos.map(([dia, linhas]) => {
+              const soma = linhas.reduce((acc, l) => acc + valorContabilizado(l), 0)
               return (
                 <div key={dia}>
                   <div className="diadia">
                     <span>{rotuloDia(dia, hoje)}</span>
                     <span className="soma">R$ {formatarReal(soma)}</span>
                   </div>
-                  {doDia.map((venda) => {
+                  {linhas.map((linha) => {
+                    if (linha.tipo === 'recebimento') {
+                      const r = linha.recebimento
+                      return (
+                        <div key={`recebimento-${r.id}`} className="linha">
+                          <div className="info">
+                            <div className="nome">{r.hora} · Recebeu fiado</div>
+                            <div className="sub">{r.cliente} · {rotuloDaForma(r.forma)}</div>
+                          </div>
+                          <div className="valor abate">{formatarReal(r.valor)}</div>
+                        </div>
+                      )
+                    }
+
+                    const venda = linha.venda
                     const estornada = venda.status !== 'concluida'
                     return (
                       <button key={venda.id} className="linha-clicavel" style={estornada ? { opacity: 0.5 } : undefined} onClick={() => setVendaAberta(venda)}>
                         <div className="info">
                           <div className="nome">
-                            {venda.hora} · {venda.formasPagamento.map((f) => rotuloDaForma(f)).join(' + ')}
+                            {/* Venda de graça não tem forma nenhuma: o separador
+                                fixo deixava a linha como "11:02 ·", com um ponto
+                                solto no fim. */}
+                            {venda.hora}
+                            {venda.formasPagamento.length > 0
+                              ? ` · ${venda.formasPagamento.map((f) => rotuloDaForma(f)).join(' + ')}`
+                              : ' · De graça'}
                             {estornada && (
                               <>
                                 {' '}

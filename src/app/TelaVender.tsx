@@ -227,7 +227,17 @@ export function TelaVender() {
 
   function adicionarPagamento(forma: FormaPagamento, clienteId?: string) {
     const faltando = Math.max(0, Math.round((totalLiquido - totalPago(pagamentos)) * 100) / 100)
-    if (faltando <= 0) return
+
+    // Desconto de 100% zera o que falta: não há pagamento a registrar, mas a
+    // tela TEM que voltar mesmo assim. Antes isto era um `return` mudo, e o
+    // botão da tela de desconto simplesmente não fazia nada — a venda de graça
+    // só fechava se o usuário descobrisse sozinho que precisava voltar no
+    // "‹" e confirmar na tela de pagamento.
+    if (faltando <= 0) {
+      setPasso({ nome: 'pagamento' })
+      return
+    }
+
     setPagamentos((atual) => [...atual, { forma, valor: faltando, clienteId }])
     setPasso({ nome: 'pagamento' })
   }
@@ -302,7 +312,12 @@ export function TelaVender() {
             </span>
             <div className="destaque">Venda registrada</div>
             <div>
-              R$ {formatarReal(passo.total)} · {passo.formas.map(rotuloDaForma).join(' + ')}
+              {/* A venda de graça não tem forma nenhuma, e o separador fixo
+                  deixava um "R$ 0,00 ·" com um ponto solto no fim. */}
+              R$ {formatarReal(passo.total)}
+              {passo.formas.length > 0
+                ? ` · ${passo.formas.map(rotuloDaForma).join(' + ')}`
+                : ' · de graça'}
             </div>
           </div>
           <button className="botao" onClick={novaVenda}>
@@ -641,7 +656,9 @@ export function TelaVender() {
         aoMudar={setDescontoReais}
         subtotal={subtotal}
         totalLiquido={totalLiquido}
-        rotuloBotao="Confirmar à vista"
+        // Com 100% de desconto não há "à vista" nenhum para confirmar — o
+        // rótulo antigo prometia cobrar o que não vai ser cobrado.
+        rotuloBotao={totalLiquido === 0 ? 'Continuar sem cobrar' : 'Confirmar à vista'}
         aoConfirmar={() => adicionarPagamento('avista')}
         aoVoltar={() => setPasso({ nome: 'pagamento' })}
       />
@@ -735,6 +752,29 @@ export function TelaVender() {
         {falta === 0 && pago > 0 && (
           <Aviso tom="ok" glifo={<IconeCheck />}>
             Fechado: <strong className="inline">R$ {formatarReal(pago)}</strong>
+          </Aviso>
+        )}
+
+        {/* Desconto de 100% zera o total e some com as formas de pagamento —
+            sem este aviso a tela ficaria só com "R$ 0,00" e um botão de
+            confirmar, e dar uma peça de graça sem querer seria fácil demais.
+            `pago === 0` porque com pagamento lançado não é brinde, é o caso de
+            erro logo abaixo. */}
+        {totalLiquido === 0 && pago === 0 && (
+          <Aviso tom="atencao">
+            Peça saindo <strong className="inline">de graça</strong>: não há o que cobrar.
+          </Aviso>
+        )}
+
+        {/* Desconto aplicado DEPOIS de lançar um pagamento pode derrubar o
+            total abaixo do que já foi lançado. Sem este aviso a tela fica sem
+            formas (falta não é > 0) e sem botão (falta não é 0): um beco sem
+            saída mudo, que é exatamente o que já acontecia no brinde. */}
+        {falta < 0 && (
+          <Aviso tom="erro">
+            O desconto deixou o total abaixo dos{' '}
+            <strong className="inline">R$ {formatarReal(pago)}</strong> já lançados. Volte ao
+            carrinho para refazer a venda.
           </Aviso>
         )}
 
