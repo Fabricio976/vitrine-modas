@@ -5,8 +5,6 @@ export const TAMANHOS_LETRA = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'UNICO'] 
 const NUMERICO_MIN = 12 // tamanhos infantis comecam aqui
 const NUMERICO_MAX = 60 // nada em vestuario passa disso
 
-// Short e sunga vem com numeracao (38/40/42); todo o resto do catalogo usa a
-// grade de letras. Lista fixa por ora — sem chamada a IA para casos ambiguos.
 // Short, sunga e bermuda vêm com numeração (38/40/42); todo o resto do
 // catálogo usa a grade de letras. Lista fixa por ora — sem chamada a IA para
 // casos ambíguos.
@@ -37,10 +35,6 @@ export function ehTamanho(txt: string): boolean {
   }
 
   return false
-}
-
-export function ordenarTamanhos(tamanhos: (string | null)[]): (string | null)[] {
-  return [...tamanhos].sort((a, b) => peso(a) - peso(b))
 }
 
 /** Comparador pronto pra usar em `.sort()` de qualquer lista com um campo de tamanho. */

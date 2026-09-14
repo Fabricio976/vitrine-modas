@@ -3,35 +3,80 @@
 import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { sugerirParecido, normalizar } from '@/lib/texto'
+import { executarRpc, TELAS_ESTOQUE } from './rpc'
 
 export type Marca = { id: string; nome: string }
 export type TipoPeca = { id: string; nome: string }
 
-export async function listarMarcas(): Promise<Marca[]> {
+/** As duas tabelas de catálogo têm a mesma forma: id, nome e nome_normalizado único. */
+type TabelaCatalogo = 'marcas' | 'tipos_peca'
+type Registro = { id: string; nome: string }
+
+async function listarCatalogo(
+  tabela: TabelaCatalogo,
+  rotulo: string,
+  mensagemErro: string,
+): Promise<Registro[]> {
   const supabase = await criarClienteServidor()
-  const { data, error } = await supabase.from('marcas').select('id, nome').order('nome')
+  const { data, error } = await supabase.from(tabela).select('id, nome').order('nome')
+
   if (error) {
-    console.error('listarMarcas:', error.message)
-    throw new Error('Não foi possível carregar as marcas.')
+    console.error(`${rotulo}:`, error.message)
+    throw new Error(mensagemErro)
   }
+
   return data ?? []
 }
 
-export async function listarTipos(): Promise<TipoPeca[]> {
+/**
+ * Insere no catálogo, tratando a corrida com quem inseriu o mesmo nome antes.
+ *
+ * 23505 = unique_violation no índice sobre `normalizar(nome)`: já existe o
+ * mesmo nome com outra grafia de caixa ou acento. Devolver o registro que já
+ * está lá é o certo — é exatamente o que impede o cadastro de rachar em dois.
+ */
+async function inserirNoCatalogo(
+  tabela: TabelaCatalogo,
+  rotulo: string,
+  nome: string,
+  mensagens: { jaCadastrado: string; falha: string },
+): Promise<{ registro?: Registro; erro?: string }> {
   const supabase = await criarClienteServidor()
-  const { data, error } = await supabase.from('tipos_peca').select('id, nome').order('nome')
-  if (error) {
-    console.error('listarTipos:', error.message)
-    throw new Error('Não foi possível carregar os tipos de peça.')
+  const { data, error } = await supabase.from(tabela).insert({ nome }).select('id, nome').single()
+
+  if (!error) {
+    revalidatePath('/estoque')
+    return { registro: data }
   }
-  return data ?? []
+
+  if (error.code === '23505') {
+    const { data: existente, error: erroSelect } = await supabase
+      .from(tabela).select('id, nome')
+      .eq('nome_normalizado', normalizar(nome))
+      .single()
+
+    if (existente) return { registro: existente }
+    console.error(`${rotulo}/fallback:`, erroSelect?.message ?? 'sem linha encontrada')
+    return { erro: mensagens.jaCadastrado }
+  }
+
+  console.error(`${rotulo}:`, error.code, error.message)
+  return { erro: mensagens.falha }
+}
+
+export async function listarMarcas(): Promise<Marca[]> {
+  return listarCatalogo('marcas', 'listarMarcas', 'Não foi possível carregar as marcas.')
+}
+
+export async function listarTipos(): Promise<TipoPeca[]> {
+  return listarCatalogo('tipos_peca', 'listarTipos', 'Não foi possível carregar os tipos de peça.')
 }
 
 /**
  * Cria uma marca, mas antes procura uma quase idêntica que já exista.
  *
  * Quando `confirmado` é falso e há um parecido, nada é gravado e a sugestão
- * volta para a tela perguntar se o usuário quer mesmo criar a nova marca. 
+ * volta para a tela perguntar se o usuário quer mesmo criar a nova marca.
  * Se `confirmado`, a marca é criada mesmo que haja uma parecida.
  */
 export async function criarMarca(
@@ -53,29 +98,12 @@ export async function criarMarca(
     if (parecida) return { sugestao: parecida }
   }
 
-  const supabase = await criarClienteServidor()
-  const { data, error } = await supabase
-    .from('marcas').insert({ nome: limpo }).select('id, nome').single()
+  const { registro, erro } = await inserirNoCatalogo('marcas', 'criarMarca', limpo, {
+    jaCadastrado: 'Marca já cadastrada.',
+    falha: 'Não foi possível cadastrar a marca.',
+  })
 
-  // 23505 = unique_violation em nome_normalizado: a marca já existe com outra
-  // grafia de caixa/acento. Devolver a existente em vez de falhar.
-  if (error?.code === '23505') {
-    const { data: existente, error: erroSelect } = await supabase
-      .from('marcas').select('id, nome')
-      .eq('nome_normalizado', normalizar(limpo))
-      .single()
-    if (existente) return { marca: existente }
-    console.error('criarMarca/fallback:', erroSelect?.message ?? 'sem linha encontrada')
-    return { erro: 'Marca já cadastrada.' }
-  }
-
-  if (error) {
-    console.error('criarMarca:', error.code, error.message)
-    return { erro: 'Não foi possível cadastrar a marca.' }
-  }
-
-  revalidatePath('/estoque')
-  return { marca: data }
+  return erro ? { erro } : { marca: registro }
 }
 
 /**
@@ -89,33 +117,18 @@ export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca;
   if (limpo.length < 2) return { erro: 'Informe o tipo da peça.' }
 
   const supabase = await criarClienteServidor()
-
   const { data: existente } = await supabase
     .from('tipos_peca').select('id, nome')
     .eq('nome_normalizado', normalizar(limpo))
     .maybeSingle()
   if (existente) return { tipo: existente }
 
-  const { data, error } = await supabase
-    .from('tipos_peca').insert({ nome: limpo }).select('id, nome').single()
+  const { registro, erro } = await inserirNoCatalogo('tipos_peca', 'acharOuCriarTipo', limpo, {
+    jaCadastrado: 'Tipo já cadastrado.',
+    falha: 'Não foi possível cadastrar o tipo de peça.',
+  })
 
-  if (error?.code === '23505') {
-    const { data: criadoEntreMeio, error: erroSelect } = await supabase
-      .from('tipos_peca').select('id, nome')
-      .eq('nome_normalizado', normalizar(limpo))
-      .single()
-    if (criadoEntreMeio) return { tipo: criadoEntreMeio }
-    console.error('acharOuCriarTipo/fallback:', erroSelect?.message ?? 'sem linha encontrada')
-    return { erro: 'Tipo já cadastrado.' }
-  }
-
-  if (error) {
-    console.error('acharOuCriarTipo:', error.code, error.message)
-    return { erro: 'Não foi possível cadastrar o tipo de peça.' }
-  }
-
-  revalidatePath('/estoque')
-  return { tipo: data }
+  return erro ? { erro } : { tipo: registro }
 }
 
 /**
@@ -125,32 +138,22 @@ export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca;
 export async function fundirMarcas(origemId: string, destinoId: string): Promise<{ erro?: string }> {
   if (origemId === destinoId) return { erro: 'Escolha duas marcas diferentes.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('fundir_marcas', { p_origem: origemId, p_destino: destinoId })
-
-  if (error) {
-    console.error('fundirMarcas:', error.message)
-    return { erro: 'Não foi possível fundir as marcas.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'fundirMarcas',
+    'fundir_marcas',
+    { p_origem: origemId, p_destino: destinoId },
+    { erro: 'Não foi possível fundir as marcas.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 // Igual a `fundirMarcas`, mas para tipos de peças os apelidos também migram
 export async function fundirTipos(origemId: string, destinoId: string): Promise<{ erro?: string }> {
   if (origemId === destinoId) return { erro: 'Escolha dois tipos diferentes.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('fundir_tipos', { p_origem: origemId, p_destino: destinoId })
-
-  if (error) {
-    console.error('fundirTipos:', error.message)
-    return { erro: 'Não foi possível fundir os tipos.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'fundirTipos',
+    'fundir_tipos',
+    { p_origem: origemId, p_destino: destinoId },
+    { erro: 'Não foi possível fundir os tipos.', revalidar: TELAS_ESTOQUE },
+  )
 }

@@ -1,8 +1,13 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { dataNaLoja } from '@/lib/data'
+import { descreverItemVendido, type ItemVendidoBruto } from '@/lib/venda/item-vendido'
+import { executarRpc } from './rpc'
+import { rotuloDaForma, type FormaPagamento } from '@/lib/pagamentos'
+
+/** Uma divida nao se paga com outra divida: 'fiado' fica de fora de proposito. */
+export type FormaRecebimento = Exclude<FormaPagamento, 'fiado'>
 
 export type Devedor = {
   id: string
@@ -86,23 +91,13 @@ export async function extratoDoCliente(clienteId: string): Promise<LancamentoFia
 
   type CompraBruta = {
     valor: number
-    vendas: {
-      criado_em: string
-      venda_itens: {
-        quantidade: number
-        itens_estoque: { tamanho: string | null; marcas: { nome: string }; tipos_peca: { nome: string } }
-      }[]
-    }
+    vendas: { criado_em: string; venda_itens: ItemVendidoBruto[] }
   }
 
   const linhas: (LancamentoFiado & { ordem: number })[] = []
 
   for (const c of ((compras.data ?? []) as unknown as CompraBruta[])) {
-    const pecas = c.vendas.venda_itens
-      .map((i) =>
-        `${i.quantidade}× ${i.itens_estoque.tipos_peca.nome} ${i.itens_estoque.marcas.nome} ${i.itens_estoque.tamanho ?? ''}`.trim(),
-      )
-      .join(', ')
+    const pecas = c.vendas.venda_itens.map(descreverItemVendido).join(', ')
     linhas.push({
       ordem: new Date(c.vendas.criado_em).getTime(),
       data: dataNaLoja(new Date(c.vendas.criado_em)),
@@ -117,7 +112,7 @@ export async function extratoDoCliente(clienteId: string): Promise<LancamentoFia
     linhas.push({
       ordem: new Date(p.criado_em as string).getTime(),
       data: dataNaLoja(new Date(p.criado_em as string)),
-      descricao: `Pagou em ${p.forma}`,
+      descricao: `Pagou em ${rotuloDaForma(p.forma as string)}`,
       detalhe: (p.observacao as string | null) ?? 'abateu da dívida',
       valor: Number(p.valor),
       abate: true,
@@ -132,30 +127,24 @@ export async function extratoDoCliente(clienteId: string): Promise<LancamentoFia
 export async function receberPagamento(
   clienteId: string,
   valor: number,
-  forma: 'pix' | 'dinheiro' | 'cartao',
+  forma: FormaRecebimento,
   observacao: string,
 ): Promise<{ erro?: string }> {
   if (!(valor > 0)) return { erro: 'Digite quanto a pessoa está pagando.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('receber_pagamento_fiado', {
-    p_cliente_id: clienteId,
-    p_valor: valor,
-    p_forma: forma,
-    p_observacao: observacao.trim() || null,
-  })
-
-  if (error) {
-    console.error('receberPagamento:', error.message)
-    return {
-      erro: error.message.includes('maior que a divida')
-        ? 'O valor é maior do que a pessoa deve. Confira o saldo.'
-        : 'Não foi possível registrar o pagamento.',
-    }
-  }
-
-  revalidatePath('/mais/fiado')
-  revalidatePath(`/mais/fiado/${clienteId}`)
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'receberPagamento',
+    'receber_pagamento_fiado',
+    {
+      p_cliente_id: clienteId,
+      p_valor: valor,
+      p_forma: forma,
+      p_observacao: observacao.trim() || null,
+    },
+    {
+      erro: 'Não foi possível registrar o pagamento.',
+      traducoes: [['maior que a divida', 'O valor é maior do que a pessoa deve. Confira o saldo.']],
+      revalidar: ['/mais/fiado', `/mais/fiado/${clienteId}`, '/'],
+    },
+  )
 }

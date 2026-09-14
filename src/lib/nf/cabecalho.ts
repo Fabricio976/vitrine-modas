@@ -1,5 +1,5 @@
 import { numeroBr } from './numero'
-import { normalizar } from '@/lib/texto'
+import { capitalizar, normalizar } from '@/lib/texto'
 
 export type CabecalhoNota = {
   chaveAcesso: string | null
@@ -106,7 +106,7 @@ function marcaDoEmail(texto: string): string | null {
   const dominio = m[1].toLowerCase()
   if (DOMINIOS_GENERICOS.has(dominio)) return null
 
-  return dominio.charAt(0).toUpperCase() + dominio.slice(1)
+  return capitalizar(dominio)
 }
 
 /**
@@ -131,7 +131,7 @@ export function marcaDaRazaoSocial(emitente: string): string | null {
 
   if (proprios.length === 0) return null
 
-  return proprios.map((t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()).join(' ')
+  return proprios.map((t) => capitalizar(t.toLowerCase())).join(' ')
 }
 
 function extrairValorTotal(texto: string): number | null {

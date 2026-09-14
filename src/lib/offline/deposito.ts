@@ -15,6 +15,16 @@ const FILA = 'fila'
 const CODIGOS = 'codigos'
 const VINCULOS = 'vinculos'
 
+// Nome da loja e o campo que serve de chave nela. Toda loja nova entra aqui e
+// nasce sozinha no onupgradeneeded — junto com um VERSAO maior.
+const LOJAS: [nome: string, chave: string][] = [
+  [CATALOGO, 'id'],
+  [CLIENTES, 'id'],
+  [FILA, 'id'],
+  [CODIGOS, 'codigo'],
+  [VINCULOS, 'id'],
+]
+
 export type LinhaCatalogo = {
   id: string
   marca: string
@@ -37,11 +47,9 @@ function abrir(): Promise<IDBDatabase> {
     const req = indexedDB.open(BANCO, VERSAO)
     req.onupgradeneeded = () => {
       const db = req.result
-      if (!db.objectStoreNames.contains(CATALOGO)) db.createObjectStore(CATALOGO, { keyPath: 'id' })
-      if (!db.objectStoreNames.contains(CLIENTES)) db.createObjectStore(CLIENTES, { keyPath: 'id' })
-      if (!db.objectStoreNames.contains(FILA)) db.createObjectStore(FILA, { keyPath: 'id' })
-      if (!db.objectStoreNames.contains(CODIGOS)) db.createObjectStore(CODIGOS, { keyPath: 'codigo' })
-      if (!db.objectStoreNames.contains(VINCULOS)) db.createObjectStore(VINCULOS, { keyPath: 'id' })
+      for (const [nome, keyPath] of LOJAS) {
+        if (!db.objectStoreNames.contains(nome)) db.createObjectStore(nome, { keyPath })
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -110,16 +118,15 @@ export async function baixarSaldoLocal(itemId: string, quantidade: number): Prom
   })
 }
 
+/** `put` grava e regrava pelo mesmo id, então entrar na fila e atualizar na fila são a mesma escrita. */
 export async function enfileirar(venda: VendaNaFila): Promise<void> {
   await transacao(FILA, 'readwrite', (s) => s.put(venda))
 }
 
+export { enfileirar as atualizarNaFila }
+
 export function lerFila(): Promise<VendaNaFila[]> {
   return transacao<VendaNaFila[]>(FILA, 'readonly', (s) => s.getAll() as IDBRequest<VendaNaFila[]>)
-}
-
-export async function atualizarNaFila(venda: VendaNaFila): Promise<void> {
-  await transacao(FILA, 'readwrite', (s) => s.put(venda))
 }
 
 export async function removerDaFila(id: string): Promise<void> {

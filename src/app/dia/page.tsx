@@ -5,12 +5,16 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
-import { Carregando } from '@/components/Carregando'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
 import { IconeSetaEsquerda, IconeSetaDireita } from '@/components/Icones'
 import { dataNaLoja, inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
-import { rotuloMes, mesAnterior, mesSeguinte } from '@/lib/mes'
-import { ROTULO_FORMA } from '@/lib/pagamentos'
+import { capitalizar } from '@/lib/texto'
+import { plural } from '@/lib/plural'
+import { rotuloMes, mesAnterior, mesSeguinte, ultimosMeses } from '@/lib/mes'
+import { rotuloDaForma } from '@/lib/pagamentos'
 import { listarVendasDoMes, listarVendasDoDia, estornarVenda, type VendaDoMes } from '@/actions/vendas'
 import { resumoDoMes } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
@@ -23,7 +27,7 @@ function rotuloDia(dia: string, hoje: string): string {
     return `Hoje · ${semana}, ${numerico}`
   }
   const semanaLonga = data.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: FUSO_LOJA })
-  return `${semanaLonga.charAt(0).toUpperCase()}${semanaLonga.slice(1)}, ${numerico}`
+  return `${capitalizar(semanaLonga)}, ${numerico}`
 }
 
 export default function PaginaDia() {
@@ -70,15 +74,8 @@ export default function PaginaDia() {
     return () => window.removeEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
   }, [])
 
-  const mesesParaEscolher = useMemo(() => {
-    const lista: string[] = []
-    let cursor = mesAtual
-    for (let i = 0; i < 12; i++) {
-      lista.push(cursor)
-      cursor = mesAnterior(cursor)
-    }
-    return lista
-  }, [mesAtual])
+  // Do mes atual para tras: e a ordem em que a lista aparece no seletor.
+  const mesesParaEscolher = useMemo(() => ultimosMeses(mesAtual, 12).reverse(), [mesAtual])
 
   const grupos = useMemo(() => {
     const porDia = new Map<string, VendaDoMes[]>()
@@ -114,12 +111,10 @@ export default function PaginaDia() {
   if (vendaAberta) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => { setVendaAberta(null); setErroEstorno(null) }}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Venda das {vendaAberta.hora}</span>
-        </div>
+        <Topo
+          titulo={`Venda das ${vendaAberta.hora}`}
+          aoVoltar={() => { setVendaAberta(null); setErroEstorno(null) }}
+        />
         <div className="corpo">
           <div className="cartao lista">
             {vendaAberta.itens.map((item, i) => (
@@ -132,7 +127,7 @@ export default function PaginaDia() {
           </div>
           <div className="total">
             <span className="rotulo">Formas de pagamento</span>
-            <span className="num">{vendaAberta.formasPagamento.map((f) => ROTULO_FORMA[f as keyof typeof ROTULO_FORMA] ?? f).join(' + ')}</span>
+            <span className="num">{vendaAberta.formasPagamento.map((f) => rotuloDaForma(f)).join(' + ')}</span>
           </div>
           {vendaAberta.desconto > 0 && (
             <div className="total desconto">
@@ -146,18 +141,10 @@ export default function PaginaDia() {
           </div>
 
           {vendaAberta.status !== 'concluida' ? (
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>Esta venda já foi estornada.</span>
-            </div>
+            <Aviso tom="atencao">Esta venda já foi estornada.</Aviso>
           ) : (
             <>
-              {erroEstorno && (
-                <div className="aviso erro">
-                  <span className="icone">!</span>
-                  <span>{erroEstorno}</span>
-                </div>
-              )}
+              {erroEstorno && <AvisoErro mensagem={erroEstorno} />}
               <button className="botao erro" disabled={estornando} onClick={confirmarEstorno}>
                 {estornando ? 'Estornando…' : 'Estornar venda'}
               </button>
@@ -170,33 +157,36 @@ export default function PaginaDia() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <span className="titulo">Vendas</span>
-        <span className="direita flex items-center gap-2">
-          <button
-            className="voltar circulo"
-            onClick={() => setMesIso(mesAnterior(mesIso))}
-            aria-label="Mês anterior"
-          >
-            <IconeSetaEsquerda width={16} height={16} />
-          </button>
-          <button
-            onClick={() => setModalMesAberto(true)}
-            className="bg-transparent border-none text-txt [font:inherit] cursor-pointer px-0.5 py-0"
-          >
-            {rotuloMes(mesIso)}
-          </button>
-          <button
-            className="voltar circulo"
-            style={{ opacity: mesIso === mesAtual ? 0.3 : 1 }}
-            disabled={mesIso === mesAtual}
-            onClick={() => setMesIso(mesSeguinte(mesIso))}
-            aria-label="Próximo mês"
-          >
-            <IconeSetaDireita width={16} height={16} />
-          </button>
-        </span>
-      </div>
+      <Topo
+        titulo="Vendas"
+        classeDireita="flex items-center gap-2"
+        direita={
+          <>
+            <button
+              className="voltar circulo"
+              onClick={() => setMesIso(mesAnterior(mesIso))}
+              aria-label="Mês anterior"
+            >
+              <IconeSetaEsquerda width={16} height={16} />
+            </button>
+            <button
+              onClick={() => setModalMesAberto(true)}
+              className="bg-transparent border-none text-txt [font:inherit] cursor-pointer px-0.5 py-0"
+            >
+              {rotuloMes(mesIso)}
+            </button>
+            <button
+              className="voltar circulo"
+              style={{ opacity: mesIso === mesAtual ? 0.3 : 1 }}
+              disabled={mesIso === mesAtual}
+              onClick={() => setMesIso(mesSeguinte(mesIso))}
+              aria-label="Próximo mês"
+            >
+              <IconeSetaDireita width={16} height={16} />
+            </button>
+          </>
+        }
+      />
 
       {modalMesAberto && (
         <div className="sobreposicao" onClick={() => setModalMesAberto(false)}>
@@ -225,16 +215,13 @@ export default function PaginaDia() {
             <span className="rot">Vendido no mês</span>
             <span className="cifra">R$ {formatarReal(receitaLiquida)}</span>
             <div className="apoio">
-              {pecas} peça{pecas === 1 ? '' : 's'} · {diasComVenda} dia{diasComVenda === 1 ? '' : 's'} com venda
+              {plural(pecas, 'peça')} · {plural(diasComVenda, 'dia')} com venda
             </div>
           </div>
         )}
 
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando ? (
-          <Carregando />
-        ) : grupos.length === 0 ? (
+        <EstadoDados erro={erroCarregamento} carregando={carregando}>
+        {grupos.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Nenhuma venda neste mês</div>
           </div>
@@ -254,7 +241,7 @@ export default function PaginaDia() {
                       <button key={venda.id} className="linha-clicavel" style={estornada ? { opacity: 0.5 } : undefined} onClick={() => setVendaAberta(venda)}>
                         <div className="info">
                           <div className="nome">
-                            {venda.hora} · {venda.formasPagamento.map((f) => ROTULO_FORMA[f as keyof typeof ROTULO_FORMA] ?? f).join(' + ')}
+                            {venda.hora} · {venda.formasPagamento.map((f) => rotuloDaForma(f)).join(' + ')}
                             {estornada && (
                               <>
                                 {' '}
@@ -275,6 +262,7 @@ export default function PaginaDia() {
             })}
           </div>
         )}
+        </EstadoDados>
       </div>
       <Doca />
     </div>

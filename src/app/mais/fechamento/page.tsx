@@ -1,6 +1,5 @@
 'use client'
 
-import React from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { useRouter } from 'next/navigation'
@@ -8,9 +7,10 @@ import { inicioDoMesNaLoja } from '@/lib/data'
 import { rotuloMes } from '@/lib/mes'
 import { resumoDoMes, receitaPorMarca } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
-import { IconeSetaEsquerda } from '@/components/Icones'
-import { Carregando } from '@/components/Carregando'
-import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
+import { plural } from '@/lib/plural'
 
 export default function PaginaFechamento() {
   const router = useRouter()
@@ -26,19 +26,10 @@ export default function PaginaFechamento() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/mais')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">{rotuloMes(mesIso, true)}</span>
-      </div>
+      <Topo titulo={rotuloMes(mesIso, true)} aoVoltar={() => router.push('/mais')} />
       <div className="corpo">
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando || !resumo ? (
-          <Carregando />
-        ) : (
-          <>
+        <EstadoDados erro={erroCarregamento} carregando={carregando || !resumo}>
+          {resumo && (<>
             <div className="heroi">
               <span className="rot">Receita do mês</span>
               <span className="cifra">R$ {formatarReal(resumo.receitaLiquida)}</span>
@@ -73,13 +64,10 @@ export default function PaginaFechamento() {
                 </span>
               </div>
               {resumo.pecasSemCusto > 0 && (
-                <div className="aviso atencao mt-[13px] p-3">
-                  <span className="icone">!</span>
-                  <span>
-                    <strong className="inline">{resumo.pecasSemCusto} peças sem custo</strong>. São as roupas
-                    antigas, da contagem inicial. O lucro delas não entra — a receita continua exata.
-                  </span>
-                </div>
+                <Aviso tom="atencao" className="mt-[13px] p-3">
+                  <strong className="inline">{resumo.pecasSemCusto} peças sem custo</strong>. São as roupas
+                  antigas, da contagem inicial. O lucro delas não entra — a receita continua exata.
+                </Aviso>
               )}
             </div>
 
@@ -94,17 +82,15 @@ export default function PaginaFechamento() {
                   <div className="linha" key={m.marca}>
                     <div className="info">
                       <div className="nome">{m.marca}</div>
-                      <div className="sub">
-                        {m.pecas} peça{m.pecas === 1 ? '' : 's'}
-                      </div>
+                      <div className="sub">{plural(m.pecas, 'peça')}</div>
                     </div>
                     <div className="valor">{formatarReal(m.receita)}</div>
                   </div>
                 ))}
               </div>
             )}
-          </>
-        )}
+          </>)}
+        </EstadoDados>
       </div>
     </div>
   )

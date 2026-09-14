@@ -1,36 +1,22 @@
-import { mutate } from 'swr';
+import { mutate } from 'swr'
+
+/** Revalida toda chave de cache que comece por um dos prefixos. */
+function invalidar(...prefixos: string[]) {
+  return mutate((chave) => typeof chave === 'string' && prefixos.some((p) => chave.startsWith(p)))
+}
 
 export function invalidarCatalogo() {
-  mutate(
-    (key) => typeof key === 'string' && key.startsWith('catalogo:')
-  );
+  return invalidar('catalogo:')
 }
 
 export function invalidarEstoque() {
-  mutate(
-    (key) => typeof key === 'string' && (
-      key.startsWith('estoque:') ||
-      key.startsWith('repor:') ||
-      key.startsWith('vendidos:') ||
-      key.startsWith('painel:')
-    )
-  );
+  return invalidar('estoque:', 'repor:', 'vendidos:', 'painel:')
 }
 
 export function invalidarVendas() {
-  mutate(
-    (key) => typeof key === 'string' && (
-      key.startsWith('dia:') ||
-      key.startsWith('painel:') ||
-      key.startsWith('repor:') ||
-      key.startsWith('vendidos:') ||
-      key.startsWith('estoque:')
-    )
-  );
+  return invalidar('dia:', 'painel:', 'repor:', 'vendidos:', 'estoque:')
 }
 
 export function invalidarFiado() {
-  mutate(
-    (key) => typeof key === 'string' && key.startsWith('fiado:')
-  );
+  return invalidar('fiado:')
 }

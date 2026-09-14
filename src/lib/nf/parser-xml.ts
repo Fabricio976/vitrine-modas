@@ -33,25 +33,27 @@ export function parsearNotaXml(xml: string): {
     const prodObj = detObj.prod ?? {}
     const nItem = detObj['@_nItem'] ?? String(idx + 1)
     const cProd = texto(prodObj.cProd)
+    // Todo erro deste item aponta para a mesma linha da nota impressa.
+    const ondeNaNota = `Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}`
 
     const descricao = texto(prodObj.xProd)
     if (!descricao) {
-      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: descrição ausente ou vazia.`)
+      throw new Error(`${ondeNaNota}: descrição ausente ou vazia.`)
     }
 
     const quantidade = numeroOuNulo(prodObj.qCom)
     if (quantidade === null || quantidade <= 0) {
-      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: quantidade inválida ou ausente (qCom="${prodObj.qCom}").`)
+      throw new Error(`${ondeNaNota}: quantidade inválida ou ausente (qCom="${prodObj.qCom}").`)
     }
 
     const valorUnitario = numeroOuNulo(prodObj.vUnCom)
     if (valorUnitario === null) {
-      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: valor unitário inválido ou ausente (vUnCom="${prodObj.vUnCom}").`)
+      throw new Error(`${ondeNaNota}: valor unitário inválido ou ausente (vUnCom="${prodObj.vUnCom}").`)
     }
 
     const valorTotal = numeroOuNulo(prodObj.vProd)
     if (valorTotal === null) {
-      throw new Error(`Item ${nItem}${cProd ? ` (cProd: ${cProd})` : ''}: valor total inválido ou ausente (vProd="${prodObj.vProd}").`)
+      throw new Error(`${ondeNaNota}: valor total inválido ou ausente (vProd="${prodObj.vProd}").`)
     }
 
     return {

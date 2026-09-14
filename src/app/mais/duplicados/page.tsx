@@ -8,9 +8,11 @@ import {
 } from '@/actions/catalogo'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarCatalogo } from '@/lib/cache/invalidar'
-import { IconeSetaEsquerda } from '@/components/Icones'
-import { Carregando } from '@/components/Carregando'
+import { Topo } from '@/components/Topo'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
+import { ConfirmacaoDestrutiva } from '@/components/ConfirmacaoDestrutiva'
 
 export default function PaginaDuplicados() {
   const router = useRouter()
@@ -29,31 +31,17 @@ export default function PaginaDuplicados() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/mais')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">Juntar duplicados</span>
-      </div>
+      <Topo titulo="Juntar duplicados" aoVoltar={() => router.push('/mais')} />
       <div className="corpo">
-        <div className="aviso atencao">
-          <span className="icone">!</span>
-          <span>
-            Use quando um cadastro escapou duplicado. Juntar é <strong className="inline">definitivo</strong> —
-            confira antes.
-          </span>
-        </div>
+        <Aviso tom="atencao">
+          Use quando um cadastro escapou duplicado. Juntar é <strong className="inline">definitivo</strong> —
+          confira antes.
+        </Aviso>
 
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando ? (
-          <Carregando />
-        ) : (
-          <>
-            <Fundir titulo="Fundir marcas duplicadas" itens={marcas} onFundir={fundirMarcas} onFundido={recarregar} />
-            <Fundir titulo="Fundir tipos duplicados" itens={tipos} onFundir={fundirTipos} onFundido={recarregar} />
-          </>
-        )}
+        <EstadoDados erro={erroCarregamento} carregando={carregando}>
+          <Fundir titulo="Fundir marcas duplicadas" itens={marcas} onFundir={fundirMarcas} onFundido={recarregar} />
+          <Fundir titulo="Fundir tipos duplicados" itens={tipos} onFundir={fundirTipos} onFundido={recarregar} />
+        </EstadoDados>
       </div>
     </div>
   )
@@ -144,29 +132,20 @@ function Fundir({
       )}
 
       {confirmando && (
-        <div className="aviso erro flex-col gap-[9px]">
-          <span>
-            Todo o estoque de <strong className="inline">{nomeOrigem}</strong> passa para{' '}
-            <strong className="inline">{nomeDestino}</strong>, e <strong className="inline">{nomeOrigem}</strong>{' '}
-            deixa de existir. Isso não tem desfazer.
-          </span>
-          <div className="flex gap-[9px]">
-            <button className="botao menor flex-1" disabled={enviando} onClick={executar}>
-              {enviando ? 'Fundindo…' : 'Confirmar fusão'}
-            </button>
-            <button className="botao vazado menor flex-1" disabled={enviando} onClick={() => setConfirmando(false)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
+        <ConfirmacaoDestrutiva
+          rotuloConfirmar="Confirmar fusão"
+          rotuloEmAndamento="Fundindo…"
+          emAndamento={enviando}
+          aoConfirmar={executar}
+          aoCancelar={() => setConfirmando(false)}
+        >
+          Todo o estoque de <strong className="inline">{nomeOrigem}</strong> passa para{' '}
+          <strong className="inline">{nomeDestino}</strong>, e <strong className="inline">{nomeOrigem}</strong>{' '}
+          deixa de existir. Isso não tem desfazer.
+        </ConfirmacaoDestrutiva>
       )}
 
-      {erro && (
-        <div className="aviso erro">
-          <span className="icone">!</span>
-          <span>{erro}</span>
-        </div>
-      )}
+      {erro && <AvisoErro mensagem={erro} />}
     </div>
   )
 }

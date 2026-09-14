@@ -24,7 +24,7 @@ export type VendaNaFila = {
 export type Desfecho = 'repetir' | 'conflito' | 'ja_existe'
 
 /** Depois disto o app para de tentar sozinho e pede olho humano. */
-export const MAX_TENTATIVAS = 10
+const MAX_TENTATIVAS = 10
 
 const CODIGOS_TRANSITORIOS = new Set([
   '503', '504', '408', '429',

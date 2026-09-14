@@ -6,12 +6,16 @@ import { chaves } from '@/lib/cache/chaves'
 import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import { useRouter } from 'next/navigation'
-import { IconeDocumento, IconeCheck, IconeSetaEsquerda } from '@/components/Icones'
+import { IconeDocumento, IconeCheck } from '@/components/Icones'
+import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
 import { normalizar } from '@/lib/texto'
+import { plural, flexionar } from '@/lib/plural'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
 import { chaveDaPeca, type TamanhoConferencia } from '@/lib/nf/agrupar'
-import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
+import { resolverMarca } from '@/lib/estoque/resolver-cadastro'
+import { listarMarcas, listarTipos, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/formatar'
 import {
   ALIQUOTA_INTERNA_PB,
@@ -228,8 +232,9 @@ export default function PaginaNota() {
     carregarNaTela(r.analises[0])
   }
 
-  function atualizarLinha(chave: string, campo: keyof LinhaEditavel, valor: unknown) {
-    setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, [campo]: valor } : l)))
+  /** `Partial` em vez de (campo, valor): mantém o tipo de cada campo e deixa mexer em dois de uma vez. */
+  function atualizarLinha(chave: string, mudancas: Partial<LinhaEditavel>) {
+    setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...mudancas } : l)))
   }
 
   /**
@@ -285,43 +290,28 @@ export default function PaginaNota() {
     }
     setEnviando(true)
 
-    let resolvidoId: string | undefined
-    let resolvidoNome = marcaTexto.trim()
+    const resolucao = await resolverMarca(marcaTexto, marcas, {
+      forcarNova: opts?.forcarNovaMarca,
+      escolhida: opts?.sugestaoEscolhida,
+    })
+    setEnviando(false)
 
-    if (opts?.sugestaoEscolhida) {
-      resolvidoId = opts.sugestaoEscolhida.id
-      resolvidoNome = opts.sugestaoEscolhida.nome
-    } else {
-      const existente = marcas.find((m) => normalizar(m.nome) === normalizar(marcaTexto))
-      if (existente) {
-        resolvidoId = existente.id
-        resolvidoNome = existente.nome
-      }
+    if (resolucao.estado !== 'ok') {
+      if (resolucao.estado === 'sugestao') setSugestaoMarca(resolucao.sugestao)
+      else setErro(resolucao.erro)
+      return
     }
 
-    if (!resolvidoId) {
-      const resp = await criarMarca(marcaTexto.trim(), opts?.forcarNovaMarca ?? false)
-      if (resp.erro) {
-        setEnviando(false)
-        setErro(resp.erro)
-        return
-      }
-      if (resp.sugestao) {
-        setEnviando(false)
-        setSugestaoMarca(resp.sugestao)
-        return
-      }
-      resolvidoId = resp.marca!.id
-      resolvidoNome = resp.marca!.nome
-      setMarcasNovas((atual) => [...atual, resp.marca!])
+    if (resolucao.criada) {
+      // O wizard segue com a marca recém-criada antes do SWR revalidar.
+      setMarcasNovas((atual) => [...atual, resolucao.marca])
       invalidarCatalogo()
     }
 
     setSugestaoMarca(null)
-    setMarcaTexto(resolvidoNome)
-    setMarcaId(resolvidoId)
+    setMarcaTexto(resolucao.marca.nome)
+    setMarcaId(resolucao.marca.id)
     setMarcaConfirmada(true)
-    setEnviando(false)
   }
 
   async function confirmar() {
@@ -438,12 +428,7 @@ export default function PaginaNota() {
   if (!analise) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => router.push('/estoque')}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Entrada por nota</span>
-        </div>
+        <Topo titulo="Entrada por nota" aoVoltar={() => router.push('/estoque')} />
         <div className="corpo">
           <label className="solta cursor-pointer block">
             <input
@@ -481,10 +466,7 @@ export default function PaginaNota() {
           )}
 
           {erroUpload && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erroUpload}</span>
-            </div>
+            <AvisoErro mensagem={erroUpload} />
           )}
 
           <button className="botao" disabled={arquivos.length === 0 || analisando} onClick={ler}>
@@ -508,13 +490,11 @@ export default function PaginaNota() {
 
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => router.push('/estoque')}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Conferir a marca</span>
-          {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
-        </div>
+        <Topo
+          titulo="Conferir a marca"
+          aoVoltar={() => router.push('/estoque')}
+          direita={fila.length > 1 ? `Nota ${indice + 1} de ${fila.length}` : undefined}
+        />
         <div className="corpo">
           {fila.length > 1 && (
             <div className="progresso">
@@ -525,36 +505,25 @@ export default function PaginaNota() {
           )}
 
           {origem === 'cnpj' ? (
-            <div className="aviso ok">
-              <span className="icone">
-                <IconeCheck width={12} height={12} />
-              </span>
-              <span>
-                <strong>Já conheço esta empresa</strong>
-                Nas notas anteriores dela você lançou como{' '}
-                <strong className="inline">{analise.marcaNome}</strong>. Confere?
-              </span>
-            </div>
+            <Aviso tom="ok">
+              <strong>Já conheço esta empresa</strong>
+              Nas notas anteriores dela você lançou como{' '}
+              <strong className="inline">{analise.marcaNome}</strong>. Confere?
+            </Aviso>
           ) : origem === 'catalogo' || origem === 'email' ? (
-            <div className="aviso atencao">
-              <span className="icone">?</span>
-              <span>
-                <strong>Confira a marca antes de lançar</strong>
-                {origem === 'email'
-                  ? 'Deduzi pelo e-mail impresso na nota. Se não for essa, corrija abaixo.'
-                  : 'Esse nome já existe no seu catálogo. Se não for essa marca, corrija abaixo.'}
-              </span>
-            </div>
+            <Aviso tom="atencao" glifo="?">
+              <strong>Confira a marca antes de lançar</strong>
+              {origem === 'email'
+                ? 'Deduzi pelo e-mail impresso na nota. Se não for essa, corrija abaixo.'
+                : 'Esse nome já existe no seu catálogo. Se não for essa marca, corrija abaixo.'}
+            </Aviso>
           ) : (
-            <div className="aviso atencao">
-              <span className="icone">?</span>
-              <span>
-                <strong>Não identifiquei a marca</strong>
-                {analise.cabecalho.emitente
-                  ? `Quem emitiu foi "${analise.cabecalho.emitente}" — essa é a razão social, que muitas vezes não é o nome da marca. Qual marca é essa?`
-                  : 'A nota não diz sob qual marca esta empresa vende. Qual marca é essa?'}
-              </span>
-            </div>
+            <Aviso tom="atencao" glifo="?">
+              <strong>Não identifiquei a marca</strong>
+              {analise.cabecalho.emitente
+                ? `Quem emitiu foi "${analise.cabecalho.emitente}" — essa é a razão social, que muitas vezes não é o nome da marca. Qual marca é essa?`
+                : 'A nota não diz sob qual marca esta empresa vende. Qual marca é essa?'}
+            </Aviso>
           )}
 
           <div className="campo">
@@ -604,10 +573,7 @@ export default function PaginaNota() {
           )}
 
           {erro && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erro}</span>
-            </div>
+            <AvisoErro mensagem={erro} />
           )}
 
           {!sugestaoMarca && (
@@ -617,12 +583,7 @@ export default function PaginaNota() {
           )}
 
           {analise.cabecalho.cnpj && origem !== 'cnpj' && (
-            <div className="aviso ok">
-              <span className="icone">
-                <IconeCheck width={12} height={12} />
-              </span>
-              <span>Na próxima nota dessa empresa, a marca já vem preenchida sozinha.</span>
-            </div>
+            <Aviso tom="ok">Na próxima nota dessa empresa, a marca já vem preenchida sozinha.</Aviso>
           )}
         </div>
       </div>
@@ -636,13 +597,11 @@ export default function PaginaNota() {
   if (linhas.length === 0) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => router.push('/estoque')}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Conferir</span>
-          {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
-        </div>
+        <Topo
+          titulo="Conferir"
+          aoVoltar={() => router.push('/estoque')}
+          direita={fila.length > 1 ? `Nota ${indice + 1} de ${fila.length}` : undefined}
+        />
         <div className="corpo">
           {fila.length > 1 && (
             <div className="progresso">
@@ -651,12 +610,7 @@ export default function PaginaNota() {
               ))}
             </div>
           )}
-          <div className="aviso ok">
-            <span className="icone">
-              <IconeCheck width={12} height={12} />
-            </span>
-            <span>Todas as peças desta nota já foram lançadas antes. Nada para fazer aqui.</span>
-          </div>
+          <Aviso tom="ok">Todas as peças desta nota já foram lançadas antes. Nada para fazer aqui.</Aviso>
           <button className="botao" onClick={avancar}>
             {ultimaNota ? 'Voltar ao estoque' : `Ir para a nota ${indice + 2}`}
           </button>
@@ -669,17 +623,16 @@ export default function PaginaNota() {
   const totalCusto = linhas.reduce((s, l) => s + l.custo * l.quantidade, 0)
   const selecionadas = linhas.filter((l) => l.selecionada)
   const totalPecasSelecionadas = selecionadas.reduce((s, l) => s + l.quantidade, 0)
+  const pecasDeFora = totalPecas - totalPecasSelecionadas
   const divergencia = analise.cabecalho.valorTotal !== null ? Math.abs(totalCusto - analise.cabecalho.valorTotal) : 0
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/estoque')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">Conferir</span>
-        {fila.length > 1 && <span className="direita">Nota {indice + 1} de {fila.length}</span>}
-      </div>
+      <Topo
+        titulo="Conferir"
+        aoVoltar={() => router.push('/estoque')}
+        direita={fila.length > 1 ? `Nota ${indice + 1} de ${fila.length}` : undefined}
+      />
       <div className="corpo">
         {fila.length > 1 && (
           <div className="progresso">
@@ -690,17 +643,11 @@ export default function PaginaNota() {
         )}
 
         {analise.jaImportada && (
-          <div className="aviso erro">
-            <span className="icone">!</span>
-            <span>Esta nota já foi importada antes. Confirmar de novo vai duplicar o estoque.</span>
-          </div>
+          <Aviso tom="erro">Esta nota já foi importada antes. Confirmar de novo vai duplicar o estoque.</Aviso>
         )}
 
         {analise.viaIa && (
-          <div className="aviso ouro">
-            <span className="icone">i</span>
-            <span>Layout desconhecido — a leitura foi feita por IA. Confira com atenção.</span>
-          </div>
+          <Aviso tom="ouro">Layout desconhecido — a leitura foi feita por IA. Confira com atenção.</Aviso>
         )}
 
         {analise.linhasJaLancadas > 0 && (
@@ -709,8 +656,8 @@ export default function PaginaNota() {
               <IconeCheck width={12} height={12} />
             </span>
             <span>
-              {analise.linhasJaLancadas} linha{analise.linhasJaLancadas === 1 ? '' : 's'} desta nota já{' '}
-              {analise.linhasJaLancadas === 1 ? 'foi lançada' : 'foram lançadas'} antes — mostrando só o restante.
+              {plural(analise.linhasJaLancadas, 'linha')} desta nota já{' '}
+              {flexionar(analise.linhasJaLancadas, 'foi lançada', 'foram lançadas')} antes — mostrando só o restante.
             </span>
           </div>
         )}
@@ -719,13 +666,13 @@ export default function PaginaNota() {
           <div>
             <div className="font-bold text-[16.5px]">{marcaTexto}</div>
             <div className="text-[12.5px] text-txt3 mt-0.5">
-              {linhas.length} linha{linhas.length === 1 ? '' : 's'} · {totalPecas} peça{totalPecas === 1 ? '' : 's'} · R${' '}
+              {plural(linhas.length, 'linha')} · {plural(totalPecas, 'peça')} · R${' '}
               {formatarReal(totalCusto)}
             </div>
             {selecionadas.length < linhas.length && (
               <div className="text-[12.5px] text-ouro mt-0.5">
-                {selecionadas.length} de {linhas.length} selecionada{selecionadas.length === 1 ? '' : 's'} para lançar
-                agora ({totalPecasSelecionadas} peça{totalPecasSelecionadas === 1 ? '' : 's'})
+                {selecionadas.length} de {linhas.length} {flexionar(selecionadas.length, 'selecionada')} para
+                lançar agora ({plural(totalPecasSelecionadas, 'peça')})
               </div>
             )}
           </div>
@@ -834,7 +781,7 @@ export default function PaginaNota() {
           </div>
         </div>
 
-        <div className="passo">Viraram {linhas.length} linha{linhas.length === 1 ? '' : 's'} de estoque</div>
+        <div className="passo">Viraram {plural(linhas.length, 'linha')} de estoque</div>
 
         <div className="flex flex-col gap-2.5">
           {linhas.map((l) => (
@@ -853,7 +800,7 @@ export default function PaginaNota() {
                     type="checkbox"
                     className="marcador"
                     checked={l.selecionada}
-                    onChange={(e) => atualizarLinha(l.chave, 'selecionada', e.target.checked)}
+                    onChange={(e) => atualizarLinha(l.chave, { selecionada: e.target.checked })}
                   />
                   <span className="text-[12.5px] font-semibold text-txt2">Lançar agora</span>
                 </label>
@@ -868,8 +815,9 @@ export default function PaginaNota() {
                     list={`tipos-${l.chave}`}
                     value={l.tipoTexto}
                     onChange={(e) => {
-                      atualizarLinha(l.chave, 'tipoTexto', e.target.value)
-                      atualizarLinha(l.chave, 'tipoId', null)
+                      // Texto novo desfaz o vínculo com o tipo cadastrado: os
+                      // dois campos mudam juntos, numa atualização só.
+                      atualizarLinha(l.chave, { tipoTexto: e.target.value, tipoId: null })
                     }}
                     placeholder="Nome do tipo de peça"
                   />
@@ -905,10 +853,10 @@ export default function PaginaNota() {
                     min={0}
                     step="0.01"
                     value={l.preco}
-                    onChange={(e) => atualizarLinha(l.chave, 'preco', Number(e.target.value.replace(',', '.')) || 0)}
+                    onChange={(e) => atualizarLinha(l.chave, { preco: Number(e.target.value.replace(',', '.')) || 0 })}
                     onBlur={(e) => {
                       const digitado = Number(e.target.value.replace(',', '.')) || 0
-                      if (digitado > 0) atualizarLinha(l.chave, 'preco', arredondarPreco(digitado))
+                      if (digitado > 0) atualizarLinha(l.chave, { preco: arredondarPreco(digitado) })
                     }}
                   />
                 </div>
@@ -928,18 +876,14 @@ export default function PaginaNota() {
         )}
 
         {erro && (
-          <div className="aviso erro">
-            <span className="icone">!</span>
-            <span>{erro}</span>
-          </div>
+          <AvisoErro mensagem={erro} />
         )}
 
         {selecionadas.length < linhas.length && selecionadas.length > 0 && (
           <div className="dica">
-            As {totalPecas - totalPecasSelecionadas} peça{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} não
-            selecionada{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} continua{totalPecas - totalPecasSelecionadas === 1 ? '' : 'm'} nesta
-            nota — envie o mesmo arquivo depois para lançá-la{totalPecas - totalPecasSelecionadas === 1 ? '' : 's'} com
-            outra margem.
+            As {plural(pecasDeFora, 'peça')} não {flexionar(pecasDeFora, 'selecionada')}{' '}
+            {flexionar(pecasDeFora, 'continua', 'continuam')} nesta nota — envie o mesmo arquivo depois
+            para {flexionar(pecasDeFora, 'lançá-la', 'lançá-las')} com outra margem.
           </div>
         )}
 
@@ -949,7 +893,7 @@ export default function PaginaNota() {
             : selecionadas.length === 0
               ? 'Selecione ao menos uma peça'
               : ultimaNota
-                ? `Lançar ${totalPecasSelecionadas} peça${totalPecasSelecionadas === 1 ? '' : 's'} no estoque`
+                ? `Lançar ${plural(totalPecasSelecionadas, 'peça')} no estoque`
                 : `Lançar e ir para a nota ${indice + 2}`}
         </button>
       </div>

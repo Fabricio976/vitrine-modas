@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ehTamanho, ordenarTamanhos, tipoUsaTamanhoLivre } from '@/lib/tamanhos'
+import { compararTamanhos, ehTamanho, tipoUsaTamanhoLivre } from '@/lib/tamanhos'
 
 describe('ehTamanho', () => {
   it('aceita tamanhos em letra', () => {
@@ -44,16 +44,20 @@ describe('tipoUsaTamanhoLivre', () => {
   })
 })
 
-describe('ordenarTamanhos', () => {
+// Testado como comparador em `.sort()` porque é assim que o app usa: agrupar
+// peças ordena os tamanhos de cada peça com ele (agrupar-pecas.ts).
+describe('compararTamanhos', () => {
+  const ordenar = (tamanhos: (string | null)[]) => [...tamanhos].sort(compararTamanhos)
+
   it('ordena letras pela grade, não pelo alfabeto', () => {
-    expect(ordenarTamanhos(['G', 'PP', 'M', 'GG', 'P'])).toEqual(['PP', 'P', 'M', 'G', 'GG'])
+    expect(ordenar(['G', 'PP', 'M', 'GG', 'P'])).toEqual(['PP', 'P', 'M', 'G', 'GG'])
   })
 
   it('coloca números em ordem numérica depois das letras', () => {
-    expect(ordenarTamanhos(['40', 'M', '38'])).toEqual(['M', '38', '40'])
+    expect(ordenar(['40', 'M', '38'])).toEqual(['M', '38', '40'])
   })
 
   it('joga tamanho pendente (null) para o fim', () => {
-    expect(ordenarTamanhos(['M', null, 'P'])).toEqual(['P', 'M', null])
+    expect(ordenar(['M', null, 'P'])).toEqual(['P', 'M', null])
   })
 })

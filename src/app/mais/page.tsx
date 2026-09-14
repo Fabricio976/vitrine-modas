@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import Link from 'next/link'
 import { Doca } from '@/components/Doca'
+import { Topo } from '@/components/Topo'
 import { listarDevedores } from '@/actions/fiado'
 import { sair } from '@/actions/auth'
 
@@ -13,9 +14,7 @@ export default function PaginaMais() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <span className="titulo">Mais</span>
-      </div>
+      <Topo titulo="Mais" />
       <div className="corpo comdoca">
         <div className="opcoes">
           <Link href="/mais/painel" className="opcao destaque">

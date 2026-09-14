@@ -5,11 +5,12 @@ import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarFiado } from '@/lib/cache/invalidar'
 import { useParams, useRouter } from 'next/navigation'
-import { extratoDoCliente, receberPagamento, listarDevedores } from '@/actions/fiado'
+import { extratoDoCliente, receberPagamento, listarDevedores, type FormaRecebimento } from '@/actions/fiado'
+import { rotuloDaForma } from '@/lib/pagamentos'
 import { formatarReal } from '@/lib/formatar'
-import { IconeSetaEsquerda } from '@/components/Icones'
 import { Carregando } from '@/components/Carregando'
 import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
 
 export default function PaginaClienteFiado() {
   const { id } = useParams<{ id: string }>()
@@ -24,7 +25,7 @@ export default function PaginaClienteFiado() {
   
   const [recebendo, setRecebendo] = useState(false)
   const [valor, setValor] = useState('')
-  const [forma, setForma] = useState<'pix' | 'dinheiro' | 'cartao'>('pix')
+  const [forma, setForma] = useState<FormaRecebimento>('avista')
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
@@ -60,12 +61,7 @@ export default function PaginaClienteFiado() {
   if (erroCarregamento) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => router.push('/mais/fiado')}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Erro</span>
-        </div>
+        <Topo titulo="Erro" aoVoltar={() => router.push('/mais/fiado')} />
         <div className="corpo">
           <AvisoErro mensagem={erroCarregamento.message} />
         </div>
@@ -76,12 +72,7 @@ export default function PaginaClienteFiado() {
   if (!cliente) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => router.push('/mais/fiado')}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Sem dívida</span>
-        </div>
+        <Topo titulo="Sem dívida" aoVoltar={() => router.push('/mais/fiado')} />
         <div className="corpo justify-center">
           <div className="miolo-vazio">
             <div className="destaque">Esta pessoa não deve nada</div>
@@ -94,12 +85,7 @@ export default function PaginaClienteFiado() {
   if (recebendo) {
     return (
       <div className="tela-app">
-        <div className="topo">
-          <button className="voltar" onClick={() => setRecebendo(false)}>
-            <IconeSetaEsquerda width={20} height={20} />
-          </button>
-          <span className="titulo">Receber pagamento</span>
-        </div>
+        <Topo titulo="Receber pagamento" aoVoltar={() => setRecebendo(false)} />
         <div className="corpo">
           <div className="heroi">
             <span className="rot">Deve</span>
@@ -128,23 +114,18 @@ export default function PaginaClienteFiado() {
             </div>
           </div>
           <div className="passo">Em quê</div>
-          <div className="opcoes tres">
-            {(['pix', 'dinheiro', 'cartao'] as const).map((f) => (
+          <div className="opcoes duas">
+            {(['avista', 'cartao'] as const).map((f) => (
               <button
                 key={f}
                 className={`opcao centro${forma === f ? ' escolhida' : ''}`}
                 onClick={() => setForma(f)}
               >
-                {f === 'pix' ? 'Pix' : f === 'dinheiro' ? 'Dinheiro' : 'Cartão'}
+                {rotuloDaForma(f)}
               </button>
             ))}
           </div>
-          {erro && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erro}</span>
-            </div>
-          )}
+          {erro && <AvisoErro mensagem={erro} />}
           <button className="botao" disabled={enviando} onClick={confirmarRecebimento}>
             {enviando ? 'Registrando…' : 'Confirmar pagamento'}
           </button>
@@ -155,12 +136,7 @@ export default function PaginaClienteFiado() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/mais/fiado')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">{cliente.nome}</span>
-      </div>
+      <Topo titulo={cliente.nome} aoVoltar={() => router.push('/mais/fiado')} />
       <div className="corpo">
         <div className="heroi">
           <span className="rot">Saldo devedor</span>

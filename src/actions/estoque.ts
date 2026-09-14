@@ -1,7 +1,7 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
+import { executarRpc, executarRpcComDados, TELAS_ESTOQUE } from './rpc'
 
 export type LinhaEstoque = {
   id: string
@@ -77,26 +77,22 @@ export async function entradaManual(input: {
   if (input.quantidade <= 0) return { erro: 'Quantidade deve ser maior que zero.' }
   if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
 
-  const supabase = await criarClienteServidor()
+  const { erro, dados } = await executarRpcComDados<string>(
+    'entradaManual',
+    'entrada_manual_item',
+    {
+      p_marca_id: input.marcaId,
+      p_tipo_id: input.tipoId,
+      p_tamanho: input.tamanho,
+      p_preco: input.preco,
+      p_quantidade: input.quantidade,
+      p_custo: input.custo ?? null,
+      p_tipo: input.tipoMovimento,
+    },
+    { erro: 'Não foi possível registrar a entrada.', revalidar: TELAS_ESTOQUE },
+  )
 
-  const { data: itemId, error } = await supabase.rpc('entrada_manual_item', {
-    p_marca_id: input.marcaId,
-    p_tipo_id: input.tipoId,
-    p_tamanho: input.tamanho,
-    p_preco: input.preco,
-    p_quantidade: input.quantidade,
-    p_custo: input.custo ?? null,
-    p_tipo: input.tipoMovimento,
-  })
-
-  if (error) {
-    console.error('entradaManual:', error.message)
-    return { erro: 'Não foi possível registrar a entrada.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return { itemId: itemId as string }
+  return erro ? { erro } : { itemId: dados }
 }
 
 export async function ajustarSaldo(
@@ -107,21 +103,12 @@ export async function ajustarSaldo(
   if (!Number.isInteger(novoSaldo) || novoSaldo < 0) return { erro: 'Saldo inválido.' }
   if (motivo.trim().length < 3) return { erro: 'Descreva o motivo do ajuste.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('ajustar_saldo', {
-    p_item_id: itemId,
-    p_novo_saldo: novoSaldo,
-    p_motivo: motivo.trim(),
-  })
-
-  if (error) {
-    console.error('ajustarSaldo:', error.message)
-    return { erro: 'Não foi possível ajustar o saldo.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'ajustarSaldo',
+    'ajustar_saldo',
+    { p_item_id: itemId, p_novo_saldo: novoSaldo, p_motivo: motivo.trim() },
+    { erro: 'Não foi possível ajustar o saldo.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -141,23 +128,18 @@ export async function editarItemEstoque(input: {
 }): Promise<{ erro?: string }> {
   if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('editar_item_estoque', {
-    p_item_id: input.itemId,
-    p_marca_id: input.marcaId,
-    p_tipo_id: input.tipoId,
-    p_tamanho: input.tamanho,
-    p_preco: input.preco,
-  })
-
-  if (error) {
-    console.error('editarItemEstoque:', error.message)
-    return { erro: 'Não foi possível salvar as alterações.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'editarItemEstoque',
+    'editar_item_estoque',
+    {
+      p_item_id: input.itemId,
+      p_marca_id: input.marcaId,
+      p_tipo_id: input.tipoId,
+      p_tamanho: input.tamanho,
+      p_preco: input.preco,
+    },
+    { erro: 'Não foi possível salvar as alterações.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -167,17 +149,12 @@ export async function editarItemEstoque(input: {
  * só para peça já zerada.
  */
 export async function excluirItemEstoque(itemId: string): Promise<{ erro?: string }> {
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('excluir_item_estoque', { p_item_id: itemId })
-
-  if (error) {
-    console.error('excluirItemEstoque:', error.message)
-    return { erro: 'Não foi possível excluir a peça.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'excluirItemEstoque',
+    'excluir_item_estoque',
+    { p_item_id: itemId },
+    { erro: 'Não foi possível excluir a peça.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -194,20 +171,15 @@ export async function ajustarSaldos(
     return { erro: 'Saldo inválido.' }
   }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('ajustar_saldos', {
-    p_ajustes: ajustes.map((a) => ({ item_id: a.itemId, novo_saldo: a.novoSaldo })),
-    p_motivo: 'Correção de saldo',
-  })
-
-  if (error) {
-    console.error('ajustarSaldos:', error.message)
-    return { erro: 'Não foi possível salvar a correção de saldo.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'ajustarSaldos',
+    'ajustar_saldos',
+    {
+      p_ajustes: ajustes.map((a) => ({ item_id: a.itemId, novo_saldo: a.novoSaldo })),
+      p_motivo: 'Correção de saldo',
+    },
+    { erro: 'Não foi possível salvar a correção de saldo.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -226,22 +198,17 @@ export async function editarPeca(input: {
   if (input.itemIds.length === 0) return { erro: 'Nenhuma peça para salvar.' }
   if (input.preco <= 0) return { erro: 'Informe o preço de venda.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('editar_peca', {
-    p_item_ids: input.itemIds,
-    p_marca_id: input.marcaId,
-    p_tipo_id: input.tipoId,
-    p_preco: input.preco,
-  })
-
-  if (error) {
-    console.error('editarPeca:', error.message)
-    return { erro: 'Não foi possível salvar as alterações.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'editarPeca',
+    'editar_peca',
+    {
+      p_item_ids: input.itemIds,
+      p_marca_id: input.marcaId,
+      p_tipo_id: input.tipoId,
+      p_preco: input.preco,
+    },
+    { erro: 'Não foi possível salvar as alterações.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -252,17 +219,12 @@ export async function editarPeca(input: {
 export async function excluirPeca(itemIds: string[]): Promise<{ erro?: string }> {
   if (itemIds.length === 0) return { erro: 'Nenhuma peça para excluir.' }
 
-  const supabase = await criarClienteServidor()
-  const { error } = await supabase.rpc('excluir_peca', { p_item_ids: itemIds })
-
-  if (error) {
-    console.error('excluirPeca:', error.message)
-    return { erro: 'Não foi possível excluir a peça.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'excluirPeca',
+    'excluir_peca',
+    { p_item_ids: itemIds },
+    { erro: 'Não foi possível excluir a peça.', revalidar: TELAS_ESTOQUE },
+  )
 }
 
 /**
@@ -291,19 +253,15 @@ export async function distribuirTamanhos(
   if (!pendente) return { erro: 'Item não encontrado.' }
   if (total > pendente.saldo) return { erro: `Só há ${pendente.saldo} peças para distribuir.` }
 
-  const { error } = await supabase.rpc('distribuir_tamanhos', {
-    p_item_pendente_id: itemId,
-    p_distribuicao: distribuicao
-      .filter((d) => d.quantidade > 0)
-      .map((d) => ({ tamanho: d.tamanho, quantidade: d.quantidade })),
-  })
-
-  if (error) {
-    console.error('distribuirTamanhos:', error.message)
-    return { erro: 'Não foi possível distribuir os tamanhos.' }
-  }
-
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return {}
+  return executarRpc(
+    'distribuirTamanhos',
+    'distribuir_tamanhos',
+    {
+      p_item_pendente_id: itemId,
+      p_distribuicao: distribuicao
+        .filter((d) => d.quantidade > 0)
+        .map((d) => ({ tamanho: d.tamanho, quantidade: d.quantidade })),
+    },
+    { erro: 'Não foi possível distribuir os tamanhos.', revalidar: TELAS_ESTOQUE },
+  )
 }

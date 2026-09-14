@@ -43,6 +43,20 @@ describe('registrar_venda com rateio', () => {
     expect(Number(pags![0].valor)).toBe(100)
   })
 
+  it('aceita a forma avista, que substituiu pix e dinheiro na tela', async () => {
+    const itemId = await itemComSaldo(100, 5)
+    const { data, error } = await supabase.rpc('registrar_venda', {
+      p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
+      p_pagamentos: [{ forma: 'avista', valor: 100 }],
+    })
+    expect(error).toBeNull()
+
+    const { data: pags } = await supabase
+      .from('venda_pagamentos').select('forma, valor').eq('venda_id', data)
+    expect(pags).toHaveLength(1)
+    expect(pags![0].forma).toBe('avista')
+  })
+
   it('aceita dinheiro mais fiado e guarda o dono da divida', async () => {
     const itemId = await itemComSaldo(189.9, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
@@ -126,6 +140,19 @@ describe('receber_pagamento_fiado', () => {
       .from('pagamentos_fiado').select('*', { count: 'exact', head: true })
       .eq('cliente_id', clienteId)
     expect(abatimentos).toBe(1) // o pagamento foi para a tabela certa
+  })
+
+  it('abate a divida em avista', async () => {
+    const clienteId = await clienteDevendo(100)
+    const { error } = await supabase.rpc('receber_pagamento_fiado', {
+      p_cliente_id: clienteId, p_valor: 40, p_forma: 'avista', p_observacao: null,
+    })
+    expect(error).toBeNull()
+
+    const { data: pagos } = await supabase
+      .from('pagamentos_fiado').select('forma, valor').eq('cliente_id', clienteId)
+    expect(pagos).toHaveLength(1)
+    expect(pagos![0].forma).toBe('avista')
   })
 
   it('recusa pagamento maior que a divida', async () => {

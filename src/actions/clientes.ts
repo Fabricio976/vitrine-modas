@@ -3,42 +3,6 @@
 import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
 
-export type ClienteBusca = {
-  id: string
-  nome: string
-  telefone: string | null
-  saldo: number
-}
-
-/**
- * Busca por nome, já com o saldo devedor junto — a tela F2 mostra "deve 40,00"
- * ao lado de cada resultado, para não escolher a pessoa errada.
- */
-export async function buscarClientes(termo: string): Promise<ClienteBusca[]> {
-  const limpo = termo.trim()
-  if (limpo.length < 2) return []
-
-  const supabase = await criarClienteServidor()
-  const { data, error } = await supabase
-    .from('vw_saldo_cliente')
-    .select('id, nome, telefone, saldo')
-    .ilike('nome', `%${limpo}%`)
-    .order('nome')
-    .limit(20)
-
-  if (error) {
-    console.error('buscarClientes:', error.message)
-    return []
-  }
-
-  return (data ?? []).map((c) => ({
-    id: c.id as string,
-    nome: c.nome as string,
-    telefone: (c.telefone as string | null) ?? null,
-    saldo: Number(c.saldo),
-  }))
-}
-
 export async function criarCliente(
   nome: string,
   telefone: string,

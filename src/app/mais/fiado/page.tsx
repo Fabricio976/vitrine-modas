@@ -1,12 +1,14 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useState } from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import Link from 'next/link'
 import { Doca } from '@/components/Doca'
-import { Carregando } from '@/components/Carregando'
-import { AvisoErro } from '@/components/AvisoErro'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
+import { Topo } from '@/components/Topo'
+import { plural } from '@/lib/plural'
 import { listarDevedores } from '@/actions/fiado'
 import { formatarReal } from '@/lib/formatar'
 
@@ -19,17 +21,9 @@ export default function PaginaFiado() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <span className="titulo">Fiado</span>
-        <span className="direita">
-          {devedores.length} pessoa{devedores.length === 1 ? '' : 's'}
-        </span>
-      </div>
+      <Topo titulo="Fiado" direita={plural(devedores.length, 'pessoa')} />
       <div className="corpo comdoca">
-        <div className="aviso atencao">
-          <span className="icone">!</span>
-          <span>Não entra no caixa até ser pago. A lista vem da mais antiga para a mais nova.</span>
-        </div>
+        <Aviso tom="atencao">Não entra no caixa até ser pago. A lista vem da mais antiga para a mais nova.</Aviso>
         {!erroCarregamento && (
           <div className="heroi">
             <span className="rot">A receber</span>
@@ -44,11 +38,8 @@ export default function PaginaFiado() {
             onChange={(e) => setBusca(e.target.value)}
           />
         )}
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando ? (
-          <Carregando />
-        ) : devedores.length === 0 ? (
+        <EstadoDados erro={erroCarregamento} carregando={carregando}>
+        {devedores.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Ninguém devendo</div>
           </div>
@@ -64,7 +55,7 @@ export default function PaginaFiado() {
                   <div className="info">
                     <div className="nome">{d.nome}</div>
                     <div className="sub">
-                      {d.desde ? `desde ${d.desde.slice(8, 10)}/${d.desde.slice(5, 7)} · ${d.dias} dia${d.dias === 1 ? '' : 's'}` : ''}
+                      {d.desde ? `desde ${d.desde.slice(8, 10)}/${d.desde.slice(5, 7)} · ${plural(d.dias, 'dia')}` : ''}
                     </div>
                   </div>
                   <div className="valor">{formatarReal(d.saldo)}</div>
@@ -73,6 +64,7 @@ export default function PaginaFiado() {
             </div>
           </>
         )}
+        </EstadoDados>
       </div>
       <Doca />
     </div>

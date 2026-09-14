@@ -8,6 +8,11 @@ export function normalizar(txt: string): string {
     .toUpperCase()
 }
 
+/** Primeira letra maiúscula, resto intacto — para saída de `toLocaleDateString` e nome próprio. */
+export function capitalizar(txt: string): string {
+  return txt.charAt(0).toUpperCase() + txt.slice(1)
+}
+
 /** Distância de Levenshtein sobre a entrada normalizada. */
 export function distancia(a: string, b: string): number {
   const x = normalizar(a)

@@ -1,7 +1,7 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
+import { executarRpcComDados, TELAS_ESTOQUE } from './rpc'
 import { extrairNota } from '@/lib/nf'
 import { agruparLinhas, chaveDaPeca, type LinhaConferencia } from '@/lib/nf/agrupar'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
@@ -219,41 +219,40 @@ export async function importarNota(
   if (linhas.some((l) => l.quantidade <= 0)) return { erro: 'Há linhas com quantidade inválida.' }
   if (linhas.some((l) => l.preco <= 0)) return { erro: 'Há linhas sem preço de venda.' }
 
-  const supabase = await criarClienteServidor()
+  const { erro, dados } = await executarRpcComDados<number>(
+    'importarNota',
+    'importar_nota',
+    {
+      p_marca_id: marcaId,
+      p_nf_chave: nfChave,
+      p_linhas: linhas.map((l) => ({
+        tipo_id: l.tipoId,
+        tamanho: l.tamanho,
+        quantidade: l.quantidade,
+        preco: l.preco,
+        custo: l.custo,
+        origem: l.origem,
+        modelo: l.modelo,
+        codigos_barras: l.codigosBarras,
+        codigos_identificacao: l.codigosIdentificacao,
+        chave: l.chave,
+      })),
+    },
+    {
+      erro: 'Não foi possível importar a nota.',
+      traducoes: [['ja importada', 'Esta nota já foi importada antes.']],
+      revalidar: TELAS_ESTOQUE,
+    },
+  )
 
-  const { data, error } = await supabase.rpc('importar_nota', {
-    p_marca_id: marcaId,
-    p_nf_chave: nfChave,
-    p_linhas: linhas.map((l) => ({
-      tipo_id: l.tipoId,
-      tamanho: l.tamanho,
-      quantidade: l.quantidade,
-      preco: l.preco,
-      custo: l.custo,
-      origem: l.origem,
-      modelo: l.modelo,
-      codigos_barras: l.codigosBarras,
-      codigos_identificacao: l.codigosIdentificacao,
-      chave: l.chave,
-    })),
-  })
-
-  if (error) {
-    console.error('importarNota:', error.message)
-    return {
-      erro: error.message.includes('ja importada')
-        ? 'Esta nota já foi importada antes.'
-        : 'Não foi possível importar a nota.',
-    }
-  }
+  if (erro) return { erro }
 
   if (cnpjEmitente) {
+    const supabase = await criarClienteServidor()
     await supabase.from('marcas').update({ cnpj_emitente: cnpjEmitente }).eq('id', marcaId).is('cnpj_emitente', null)
   }
 
-  revalidatePath('/estoque')
-  revalidatePath('/')
-  return { total: data as number }
+  return { total: dados }
 }
 
 /**

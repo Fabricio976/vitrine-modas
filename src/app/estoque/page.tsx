@@ -7,23 +7,30 @@ import { invalidarCatalogo, invalidarEstoque } from '@/lib/cache/invalidar'
 
 import Link from 'next/link'
 import { Doca, EVENTO_REINICIAR_SECAO } from '@/components/Doca'
-import { Carregando } from '@/components/Carregando'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
-import { IconeLupa, IconeSetaEsquerda, IconeSetaDireita, IconeCodigoBarras } from '@/components/Icones'
+import { Topo } from '@/components/Topo'
+import { IconeLupa, IconeSetaDireita, IconeCodigoBarras } from '@/components/Icones'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
+import { CampoTamanho } from '@/components/CampoTamanho'
+import { SugestaoMarca } from '@/components/SugestaoMarca'
+import { ConfirmacaoDestrutiva } from '@/components/ConfirmacaoDestrutiva'
 import { Contador } from '@/components/Contador'
 import { TelaPeca } from './TelaPeca'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { normalizar } from '@/lib/texto'
+import { plural } from '@/lib/plural'
 import { acharColisao } from '@/lib/estoque/colisao'
 import { agruparEmPecas, type Peca } from '@/lib/estoque/agrupar-pecas'
-import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho } from '@/lib/tamanhos'
+import { resolverMarca, resolverTipo } from '@/lib/estoque/resolver-cadastro'
+import { tipoNaoTemTamanho } from '@/lib/tamanhos'
 import {
   listarEstoque, ajustarSaldo, entradaManual,
   editarItemEstoque, excluirItemEstoque, type LinhaEstoque,
 } from '@/actions/estoque'
-import { listarMarcas, listarTipos, criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
+import { listarMarcas, listarTipos, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/formatar'
 
 function chipClasse(saldo: number): string {
@@ -103,21 +110,11 @@ export default function PaginaEstoque() {
     return [...porMarca.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
   }, [filtrados])
 
-  if (erroCarregamento) {
+  if (erroCarregamento || carregando) {
     return (
       <div className="tela-app">
         <div className="corpo justify-center">
-          <AvisoErro mensagem={erroCarregamento.message} />
-        </div>
-      </div>
-    )
-  }
-
-  if (carregando) {
-    return (
-      <div className="tela-app">
-        <div className="corpo justify-center">
-          <Carregando />
+          <EstadoDados erro={erroCarregamento} carregando={carregando}>{null}</EstadoDados>
         </div>
       </div>
     )
@@ -185,20 +182,13 @@ export default function PaginaEstoque() {
   // ===================== C1 — lista =====================
   return (
     <div className="tela-app">
-      <div className="topo">
-        <span className="titulo">Estoque</span>
-        <span className="direita">
-          {totalPecas} peça{totalPecas === 1 ? '' : 's'}
-        </span>
-      </div>
+      <Topo titulo="Estoque" direita={plural(totalPecas, 'peça')} />
       <div className="corpo comdoca">
         {pendentes.length > 0 && (
           <Link href="/estoque/pendentes" className="aviso atencao no-underline">
             <span className="icone">!</span>
             <span>
-              <strong>
-                {pendentes.length} {pendentes.length === 1 ? 'item' : 'itens'} sem tamanho definido
-              </strong>
+              <strong>{plural(pendentes.length, 'item', 'itens')} sem tamanho definido</strong>
               Vieram em grade sortida. Toque para distribuir.
             </span>
           </Link>
@@ -248,7 +238,7 @@ export default function PaginaEstoque() {
                       />
                       {marca}
                     </span>
-                    <span className="soma">{totalMarca} peça{totalMarca === 1 ? '' : 's'}</span>
+                    <span className="soma">{plural(totalMarca, 'peça')}</span>
                   </button>
                   {!recolhida && doMarca.map((peca) => (
                     <button key={peca.chave} className="linha-clicavel" onClick={() => setPasso({ nome: 'peca', peca })}>
@@ -325,40 +315,28 @@ function TelaEditarPeca({
 
     setSalvandoCadastro(true)
 
-    let marcaId: string | undefined
-
-    if (opts?.sugestaoEscolhida) {
-      marcaId = opts.sugestaoEscolhida.id
-    } else {
-      const existente = marcas.find((m) => normalizar(m.nome) === normalizar(marcaTexto))
-      if (existente) marcaId = existente.id
+    const marca = await resolverMarca(marcaTexto, marcas, {
+      forcarNova: opts?.forcarNovaMarca,
+      escolhida: opts?.sugestaoEscolhida,
+    })
+    if (marca.estado !== 'ok') {
+      setSalvandoCadastro(false)
+      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
+      else setErroCadastro(marca.erro)
+      return
     }
-
-    if (!marcaId) {
-      const respMarca = await criarMarca(marcaTexto.trim(), opts?.forcarNovaMarca ?? false)
-      if (respMarca.erro) {
-        setSalvandoCadastro(false)
-        setErroCadastro(respMarca.erro)
-        return
-      }
-      if (respMarca.sugestao) {
-        setSalvandoCadastro(false)
-        setSugestaoMarca(respMarca.sugestao)
-        return
-      }
-      marcaId = respMarca.marca!.id
-      onMarcaCriada()
-    }
+    if (marca.criada) onMarcaCriada()
+    const marcaId = marca.marca.id
 
     setSugestaoMarca(null)
 
-    const respTipo = await acharOuCriarTipo(tipoTexto.trim())
-    if (respTipo.erro || !respTipo.tipo) {
+    const tipo = await resolverTipo(tipoTexto, tipos)
+    if (tipo.estado === 'erro') {
       setSalvandoCadastro(false)
-      setErroCadastro(respTipo.erro ?? 'Não foi possível cadastrar o tipo de peça.')
+      setErroCadastro(tipo.erro)
       return
     }
-    if (!tipos.some((t) => t.id === respTipo.tipo!.id)) onTipoCriado()
+    if (tipo.criado) onTipoCriado()
 
     const tamanhoFinal = tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null
 
@@ -376,7 +354,7 @@ function TelaEditarPeca({
     const resultado = await editarItemEstoque({
       itemId: item.id,
       marcaId,
-      tipoId: respTipo.tipo.id,
+      tipoId: tipo.tipo.id,
       tamanho: tamanhoFinal,
       preco: precoNum,
     })
@@ -429,19 +407,14 @@ function TelaEditarPeca({
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={onVoltar}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">Editar peça</span>
-      </div>
+      <Topo titulo="Editar peça" aoVoltar={onVoltar} />
       <div className="corpo">
         <div className="cartao">
           <div className="text-[16.5px] font-bold tracking-[-0.01em]">
             {item.tipo} {item.marca} {item.tamanho ?? 'sem tamanho'}
           </div>
           <div className="text-txt3 text-[13.5px] mt-0.5">
-            R$ {formatarReal(item.preco)} · sistema diz {item.saldo} peça{item.saldo === 1 ? '' : 's'}
+            R$ {formatarReal(item.preco)} · sistema diz {plural(item.saldo, 'peça')}
           </div>
         </div>
 
@@ -451,12 +424,7 @@ function TelaEditarPeca({
             <label>Quantas tem de verdade na arara?</label>
             <Contador valor={novoSaldo} minimo={0} onMudar={setNovoSaldo} />
           </div>
-          {erroSaldo && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erroSaldo}</span>
-            </div>
-          )}
+          {erroSaldo && <AvisoErro mensagem={erroSaldo} />}
           <button className="botao" disabled={salvandoSaldo} onClick={salvarSaldo}>
             {salvandoSaldo ? 'Salvando…' : 'Salvar correção de saldo'}
           </button>
@@ -482,49 +450,15 @@ function TelaEditarPeca({
             placeholder="Camiseta"
           />
 
-          {sugestaoMarca && (
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                Já existe uma marca parecida: <strong className="inline">{sugestaoMarca.nome}</strong>.
-              </span>
-            </div>
-          )}
-          {sugestaoMarca && (
-            <div className="dupla">
-              <button
-                className="botao vazado menor"
-                disabled={salvandoCadastro}
-                onClick={() => salvarCadastro({ sugestaoEscolhida: sugestaoMarca })}
-              >
-                Usar &ldquo;{sugestaoMarca.nome}&rdquo;
-              </button>
-              <button
-                className="botao vazado menor"
-                disabled={salvandoCadastro}
-                onClick={() => salvarCadastro({ forcarNovaMarca: true })}
-              >
-                Não, é outra marca
-              </button>
-            </div>
-          )}
+          <SugestaoMarca
+            sugestao={sugestaoMarca}
+            ocupado={salvandoCadastro}
+            aoUsar={(m) => salvarCadastro({ sugestaoEscolhida: m })}
+            aoCriarNova={() => salvarCadastro({ forcarNovaMarca: true })}
+          />
 
           <div className="dupla">
-            <div className="campo">
-              <label>Tamanho</label>
-              {tipoNaoTemTamanho(tipoTexto) ? (
-                <input className="entrada" value="Único" disabled />
-              ) : !tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
-                <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="Tamanho" />
-              ) : (
-                <select className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)}>
-                  <option value="">Escolha…</option>
-                  {TAMANHOS_LETRA.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              )}
-            </div>
+            <CampoTamanho tipo={tipoTexto} valor={tamanho} onChange={setTamanho} />
             <div className="campo">
               <label>Preço de venda</label>
               <input
@@ -539,24 +473,20 @@ function TelaEditarPeca({
             </div>
           </div>
 
-          {erroCadastro && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erroCadastro}</span>
-            </div>
-          )}
+          {erroCadastro && <AvisoErro mensagem={erroCadastro} />}
 
           {colisao && (
-            <div className="aviso atencao flex-col gap-[9px]">
-              <span>
-                Já existe <strong className="inline">{colisao.tipo} {colisao.tamanho}</strong> a R$ {formatarReal(colisao.preco)}
-                {' '}com {colisao.saldo} peça{colisao.saldo === 1 ? '' : 's'}. Juntar as duas? Ficam {colisao.saldo + item.saldo}.
-              </span>
-              <div className="flex gap-[9px]">
-                <button className="botao menor flex-1" onClick={() => salvarCadastro({ confirmouFusao: true })}>Juntar</button>
-                <button className="botao vazado menor flex-1" onClick={() => setColisao(null)}>Cancelar</button>
-              </div>
-            </div>
+            <ConfirmacaoDestrutiva
+              tom="atencao"
+              rotuloConfirmar="Juntar"
+              rotuloEmAndamento="Juntando…"
+              emAndamento={salvandoCadastro}
+              aoConfirmar={() => salvarCadastro({ confirmouFusao: true })}
+              aoCancelar={() => setColisao(null)}
+            >
+              Já existe <strong className="inline">{colisao.tipo} {colisao.tamanho}</strong> a R$ {formatarReal(colisao.preco)}
+              {' '}com {plural(colisao.saldo, 'peça')}. Juntar as duas? Ficam {colisao.saldo + item.saldo}.
+            </ConfirmacaoDestrutiva>
           )}
 
           <button className="botao" disabled={salvandoCadastro} onClick={() => salvarCadastro()}>
@@ -570,28 +500,19 @@ function TelaEditarPeca({
               Excluir peça
             </button>
           ) : (
-            <div className="aviso erro flex-col gap-[9px]">
-              <span>
-                A peça <strong className="inline">{item.tipo} {item.marca} {item.tamanho ?? 'sem tamanho'}</strong> some do
-                cadastro{item.saldo > 0 ? `, e o saldo de ${item.saldo} peça${item.saldo === 1 ? '' : 's'} é zerado` : ''}.
-                Isso não tem desfazer.
-              </span>
-              <div className="flex gap-[9px]">
-                <button className="botao menor flex-1" disabled={excluindo} onClick={excluir}>
-                  {excluindo ? 'Excluindo…' : 'Confirmar exclusão'}
-                </button>
-                <button className="botao vazado menor flex-1" disabled={excluindo} onClick={() => setConfirmandoExclusao(false)}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
+            <ConfirmacaoDestrutiva
+              rotuloConfirmar="Confirmar exclusão"
+              rotuloEmAndamento="Excluindo…"
+              emAndamento={excluindo}
+              aoConfirmar={excluir}
+              aoCancelar={() => setConfirmandoExclusao(false)}
+            >
+              A peça <strong className="inline">{item.tipo} {item.marca} {item.tamanho ?? 'sem tamanho'}</strong> some do
+              cadastro{item.saldo > 0 ? `, e o saldo de ${plural(item.saldo, 'peça')} é zerado` : ''}.
+              Isso não tem desfazer.
+            </ConfirmacaoDestrutiva>
           )}
-          {erroExclusao && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{erroExclusao}</span>
-            </div>
-          )}
+          {erroExclusao && <AvisoErro mensagem={erroExclusao} />}
         </div>
       </div>
     </div>
@@ -646,46 +567,31 @@ function TelaLancarMercadoria({
 
     setEnviando(true)
 
-    let marcaId: string | undefined
-
-    if (opts?.sugestaoEscolhida) {
-      marcaId = opts.sugestaoEscolhida.id
-    } else {
-      const existente = marcas.find((m) => normalizar(m.nome) === normalizar(marcaTexto))
-      if (existente) {
-        marcaId = existente.id
-      }
+    const marca = await resolverMarca(marcaTexto, marcas, {
+      forcarNova: opts?.forcarNovaMarca,
+      escolhida: opts?.sugestaoEscolhida,
+    })
+    if (marca.estado !== 'ok') {
+      setEnviando(false)
+      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
+      else setErro(marca.erro)
+      return
     }
-
-    if (!marcaId) {
-      const respMarca = await criarMarca(marcaTexto.trim(), opts?.forcarNovaMarca ?? false)
-      if (respMarca.erro) {
-        setEnviando(false)
-        setErro(respMarca.erro)
-        return
-      }
-      if (respMarca.sugestao) {
-        setEnviando(false)
-        setSugestaoMarca(respMarca.sugestao)
-        return
-      }
-      marcaId = respMarca.marca!.id
-      onMarcaCriada()
-    }
+    if (marca.criada) onMarcaCriada()
 
     setSugestaoMarca(null)
 
-    const respTipo = await acharOuCriarTipo(tipoTexto.trim())
-    if (respTipo.erro || !respTipo.tipo) {
+    const tipo = await resolverTipo(tipoTexto, tipos)
+    if (tipo.estado === 'erro') {
       setEnviando(false)
-      setErro(respTipo.erro ?? 'Não foi possível cadastrar o tipo de peça.')
+      setErro(tipo.erro)
       return
     }
-    if (!tipos.some((t) => t.id === respTipo.tipo!.id)) onTipoCriado()
+    if (tipo.criado) onTipoCriado()
 
     const respEntrada = await entradaManual({
-      marcaId,
-      tipoId: respTipo.tipo.id,
+      marcaId: marca.marca.id,
+      tipoId: tipo.tipo.id,
       tamanho: tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null,
       preco: precoNum,
       quantidade: quantidadeNum,
@@ -710,38 +616,14 @@ function TelaLancarMercadoria({
     onSalvo()
   }
 
-  const campoTamanho = (
-    <div className="campo">
-      <label>Tamanho</label>
-      {tipoNaoTemTamanho(tipoTexto) ? (
-        <input className="entrada" value="Único" disabled />
-      ) : !tipoTexto.trim() || tipoUsaTamanhoLivre(tipoTexto) ? (
-        <input className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="Tamanho" />
-      ) : (
-        <select className="entrada" value={tamanho} onChange={(e) => setTamanho(e.target.value)}>
-          <option value="">Escolha…</option>
-          {TAMANHOS_LETRA.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-      )}
-    </div>
-  )
+  const campoTamanho = <CampoTamanho tipo={tipoTexto} valor={tamanho} onChange={setTamanho} />
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={onVoltar}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">Registrar mercadoria</span>
-      </div>
+      <Topo titulo="Registrar mercadoria" aoVoltar={onVoltar} />
       <div className="corpo">
         {codigoPendente && (
-          <div className="aviso ouro">
-            <span className="icone">i</span>
-            <span>Código novo, 1 peça. Preencha os dados e eu memorizo para a próxima.</span>
-          </div>
+          <Aviso tom="ouro">Código novo, 1 peça. Preencha os dados e eu memorizo para a próxima.</Aviso>
         )}
         <CampoComSugestoes
           label="Marca"
@@ -761,24 +643,13 @@ function TelaLancarMercadoria({
           placeholder="Camiseta"
         />
 
-        {sugestaoMarca && (
-          <div className="aviso atencao">
-            <span className="icone">!</span>
-            <span>
-              Já existe uma marca parecida: <strong className="inline">{sugestaoMarca.nome}</strong>.
-            </span>
-          </div>
-        )}
-        {sugestaoMarca && (
-          <div className="dupla">
-            <button className="botao vazado menor" disabled={enviando} onClick={() => tentarLancar({ sugestaoEscolhida: sugestaoMarca })}>
-              Usar &ldquo;{sugestaoMarca.nome}&rdquo;
-            </button>
-            <button className="botao vazado menor" disabled={enviando} onClick={() => tentarLancar({ forcarNovaMarca: true })}>
-              Não, é outra marca
-            </button>
-          </div>
-        )}
+        <SugestaoMarca
+          sugestao={sugestaoMarca}
+          ocupado={enviando}
+          aoUsar={(m) => tentarLancar({ sugestaoEscolhida: m })}
+          aoCriarNova={() => tentarLancar({ forcarNovaMarca: true })}
+        />
+
 
         {codigoPendente ? (
           campoTamanho
@@ -818,12 +689,7 @@ function TelaLancarMercadoria({
           </div>
         </div>
 
-        {erro && (
-          <div className="aviso erro">
-            <span className="icone">!</span>
-            <span>{erro}</span>
-          </div>
-        )}
+        {erro && <AvisoErro mensagem={erro} />}
 
         <button className="botao" disabled={enviando} onClick={() => tentarLancar()}>
           {enviando ? 'Registrando…' : 'Registrar'}

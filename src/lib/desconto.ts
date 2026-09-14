@@ -31,18 +31,6 @@ export type ItemComDesconto = {
   descontoUnitario: number
 }
 
-// O desconto do carrinho e um valor unico, mas a RPC registra um
-// `desconto_unitario` por linha de venda_itens (que ela multiplica pela
-// quantidade da linha). Rateio ingenuo (desconto / total de pecas) nao fecha:
-// o resto da divisao pode fazer a soma nao bater com o desconto pedido, e uma
-// peca barata pode acabar com desconto maior que o proprio preco.
-//
-// A solucao e ratear centavo a centavo por PECA (nao por linha): cada peca
-// individual recebe uma fatia proporcional ao seu proprio preco, com o
-// metodo do maior resto para os centavos que sobram da divisao. Isso garante
-// fechamento exato e nunca deixa uma peca com desconto acima do seu preco.
-// Pecas do mesmo item que acabam com o mesmo desconto voltam a se agrupar
-// numa unica linha.
 function expandirUnidades(itens: ItemParaDesconto[]): { itemId: string; precoCentavos: number }[] {
   const unidades: { itemId: string; precoCentavos: number }[] = []
   for (const item of itens) {
@@ -57,8 +45,8 @@ function expandirUnidades(itens: ItemParaDesconto[]): { itemId: string; precoCen
 // uma, pelo metodo do maior resto — usado tanto pro desconto (some ao preco
 // negativo) quanto pro acrescimo de juros do cartao (soma positiva).
 function ratearPorUnidade(unidades: { precoCentavos: number }[], valorCentavos: number): number[] {
-  const porUnidade = unidades.map(() => 0)
-  const subtotalCentavos = unidades.reduce((acc, u) => acc + u.precoCentavos, 0)
+  const porUnidade = new Array<number>(unidades.length).fill(0)
+  const subtotalCentavos = somarPrecos(unidades)
   if (subtotalCentavos <= 0 || valorCentavos <= 0) return porUnidade
 
   const restos = unidades.map((u, i) => {
@@ -68,11 +56,53 @@ function ratearPorUnidade(unidades: { precoCentavos: number }[], valorCentavos: 
   })
 
   let faltam = valorCentavos - porUnidade.reduce((acc, c) => acc + c, 0)
-  const ordemPorMaiorResto = restos.map((_, i) => i).sort((a, b) => restos[b] - restos[a])
+  const ordemPorMaiorResto = [...restos.keys()].sort((a, b) => restos[b] - restos[a])
   for (let k = 0; k < ordemPorMaiorResto.length && faltam > 0; k++, faltam--) {
     porUnidade[ordemPorMaiorResto[k]] += 1
   }
   return porUnidade
+}
+
+function somarPrecos(unidades: { precoCentavos: number }[]): number {
+  return unidades.reduce((acc, u) => acc + u.precoCentavos, 0)
+}
+
+/**
+ * Expande, rateia e reagrupa — o esqueleto comum do desconto e do acréscimo.
+ *
+ * `quanto` decide o total a ratear a partir do subtotal (só o desconto tem
+ * teto); `aplicar` decide o que a fatia faz com a unidade (desconto vira campo
+ * próprio, acréscimo vira preço). Unidades do mesmo item que terminam com o
+ * mesmo par preço/desconto voltam a ser uma linha só de `venda_itens`.
+ */
+function distribuir(
+  itens: ItemParaDesconto[],
+  quanto: (subtotalCentavos: number) => number,
+  aplicar: (precoCentavos: number, fatia: number) => { precoCentavos: number; descontoCentavos: number },
+): ItemComDesconto[] {
+  const unidades = expandirUnidades(itens)
+  const fatias = ratearPorUnidade(unidades, quanto(somarPrecos(unidades)))
+
+  const grupos = new Map<string, ItemComDesconto>()
+  unidades.forEach((u, i) => {
+    const { precoCentavos, descontoCentavos } = aplicar(u.precoCentavos, fatias[i])
+    const chave = `${u.itemId}|${precoCentavos}|${descontoCentavos}`
+    const grupo = grupos.get(chave)
+
+    if (grupo) {
+      grupo.quantidade += 1
+      return
+    }
+
+    grupos.set(chave, {
+      itemId: u.itemId,
+      quantidade: 1,
+      precoUnitario: precoCentavos / 100,
+      descontoUnitario: descontoCentavos / 100,
+    })
+  })
+
+  return [...grupos.values()]
 }
 
 // O desconto do carrinho e um valor unico, mas a RPC registra um
@@ -88,25 +118,11 @@ function ratearPorUnidade(unidades: { precoCentavos: number }[], valorCentavos: 
 // Pecas do mesmo item que acabam com o mesmo desconto voltam a se agrupar
 // numa unica linha.
 export function distribuirDesconto(itens: ItemParaDesconto[], descontoReais: number): ItemComDesconto[] {
-  const unidades = expandirUnidades(itens)
-  const subtotalCentavos = unidades.reduce((acc, u) => acc + u.precoCentavos, 0)
-  const descontoCentavos = subtotalCentavos <= 0 ? 0 : Math.min(subtotalCentavos, Math.max(0, emCentavos(descontoReais)))
-  const descontoPorUnidade = ratearPorUnidade(unidades, descontoCentavos)
-
-  const grupos = new Map<string, { itemId: string; precoCentavos: number; descontoCentavos: number; quantidade: number }>()
-  unidades.forEach((u, i) => {
-    const chave = `${u.itemId}|${descontoPorUnidade[i]}`
-    const grupo = grupos.get(chave)
-    if (grupo) grupo.quantidade += 1
-    else grupos.set(chave, { itemId: u.itemId, precoCentavos: u.precoCentavos, descontoCentavos: descontoPorUnidade[i], quantidade: 1 })
-  })
-
-  return [...grupos.values()].map((g) => ({
-    itemId: g.itemId,
-    quantidade: g.quantidade,
-    precoUnitario: g.precoCentavos / 100,
-    descontoUnitario: g.descontoCentavos / 100,
-  }))
+  return distribuir(
+    itens,
+    (subtotal) => (subtotal <= 0 ? 0 : Math.min(subtotal, Math.max(0, emCentavos(descontoReais)))),
+    (precoCentavos, fatia) => ({ precoCentavos, descontoCentavos: fatia }),
+  )
 }
 
 // Os juros do parcelamento no cartao sao repassados pro preco: a maquina
@@ -115,23 +131,9 @@ export function distribuirDesconto(itens: ItemParaDesconto[], descontoReais: num
 // linha). Por isso o acrescimo vira preco, nao um campo separado — ao
 // contrario do desconto, nao existe "acrescimo_unitario" na venda_itens.
 export function distribuirAcrescimo(itens: ItemParaDesconto[], acrescimoReais: number): ItemComDesconto[] {
-  const unidades = expandirUnidades(itens)
-  const acrescimoCentavos = Math.max(0, emCentavos(acrescimoReais))
-  const acrescimoPorUnidade = ratearPorUnidade(unidades, acrescimoCentavos)
-
-  const grupos = new Map<string, { itemId: string; precoCentavos: number; quantidade: number }>()
-  unidades.forEach((u, i) => {
-    const precoCentavos = u.precoCentavos + acrescimoPorUnidade[i]
-    const chave = `${u.itemId}|${precoCentavos}`
-    const grupo = grupos.get(chave)
-    if (grupo) grupo.quantidade += 1
-    else grupos.set(chave, { itemId: u.itemId, precoCentavos, quantidade: 1 })
-  })
-
-  return [...grupos.values()].map((g) => ({
-    itemId: g.itemId,
-    quantidade: g.quantidade,
-    precoUnitario: g.precoCentavos / 100,
-    descontoUnitario: 0,
-  }))
+  return distribuir(
+    itens,
+    () => Math.max(0, emCentavos(acrescimoReais)),
+    (precoCentavos, fatia) => ({ precoCentavos: precoCentavos + fatia, descontoCentavos: 0 }),
+  )
 }

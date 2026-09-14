@@ -31,11 +31,6 @@ export function inicioDoDiaNaLoja(agora: Date = new Date()): string {
  * argumento, o mês corrente. `mesIso` no formato AAAA-MM-01.
  */
 export function limitesDoMesNaLoja(mesIso: string = inicioDoMesNaLoja()): { inicio: string; fim: string } {
-  const ano = Number(mesIso.slice(0, 4))
-  const mes = Number(mesIso.slice(5, 7))
-  const proximoAno = mes === 12 ? ano + 1 : ano
-  const proximoMes = mes === 12 ? 1 : mes + 1
-
   // O deslocamento vem de uma data DENTRO do mês consultado, não de "agora":
   // um mês passado ou futuro pode ter um offset diferente do atual se o
   // horário de verão for reintroduzido, e usar "agora" desalinharia a
@@ -44,8 +39,22 @@ export function limitesDoMesNaLoja(mesIso: string = inicioDoMesNaLoja()): { inic
 
   return {
     inicio: `${mesIso}T00:00:00${deslocamento}`,
-    fim: `${proximoAno}-${String(proximoMes).padStart(2, '0')}-01T00:00:00${deslocamento}`,
+    fim: `${deslocarMes(mesIso, 1)}T00:00:00${deslocamento}`,
   }
+}
+
+/**
+ * Desloca um mês "AAAA-MM-01" por N meses, para trás ou para frente.
+ *
+ * A virada de ano é do próprio `Date`: `Date.UTC(2026, 12, 1)` já é janeiro de
+ * 2027 e `Date.UTC(2026, -1, 1)` é dezembro de 2025 — não há o que tratar à
+ * mão. Meio-dia UTC para nenhum fuso empurrar a data para o mês vizinho.
+ */
+export function deslocarMes(mesIso: string, meses: number): string {
+  const ano = Number(mesIso.slice(0, 4))
+  const mes = Number(mesIso.slice(5, 7))
+  const data = new Date(Date.UTC(ano, mes - 1 + meses, 1, 12))
+  return `${data.getUTCFullYear()}-${String(data.getUTCMonth() + 1).padStart(2, '0')}-01`
 }
 
 /**

@@ -8,9 +8,23 @@ import { invalidarEstoque } from '@/lib/cache/invalidar'
 import { TAMANHOS_LETRA } from '@/lib/tamanhos'
 import { listarEstoque, distribuirTamanhos, type LinhaEstoque } from '@/actions/estoque'
 import { formatarReal } from '@/lib/formatar'
-import { IconeSetaEsquerda } from '@/components/Icones'
-import { Carregando } from '@/components/Carregando'
+import { Topo } from '@/components/Topo'
+import { EstadoDados } from '@/components/EstadoDados'
+import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
+import { plural } from '@/lib/plural'
+
+// Os três botões da grade são `all: unset` com o mesmo estado visual de
+// desabilitado — o objeto sair daqui evita que um deles fique com outra
+// opacidade quando o teto de peças é atingido.
+function botaoNu(desabilitado: boolean, extra: React.CSSProperties): React.CSSProperties {
+  return {
+    all: 'unset',
+    cursor: desabilitado ? 'default' : 'pointer',
+    opacity: desabilitado ? 0.3 : 1,
+    ...extra,
+  }
+}
 
 export default function PaginaPendentes() {
   const router = useRouter()
@@ -25,37 +39,25 @@ export default function PaginaPendentes() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/estoque')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">Tamanhos pendentes</span>
-      </div>
+      <Topo titulo="Tamanhos pendentes" aoVoltar={() => router.push('/estoque')} />
       <div className="corpo">
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando ? (
-          <Carregando />
-        ) : pendentes.length === 0 ? (
+        <EstadoDados erro={erroCarregamento} carregando={carregando}>
+        {pendentes.length === 0 ? (
           <div className="miolo-vazio">
             <div className="destaque">Nada pendente</div>
           </div>
         ) : (
           <>
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                <strong>
-                  {pendentes.length} {pendentes.length === 1 ? 'item esperando' : 'itens esperando'} tamanho
-                </strong>
-                Vieram em grade sortida. Enquanto não resolver, não aparecem na venda por tamanho.
-              </span>
-            </div>
+            <Aviso tom="atencao">
+              <strong>{plural(pendentes.length, 'item esperando', 'itens esperando')} tamanho</strong>
+              Vieram em grade sortida. Enquanto não resolver, não aparecem na venda por tamanho.
+            </Aviso>
             {pendentes.map((item) => (
               <CartaoDistribuir key={item.id} item={item} onResolvido={invalidarEstoque} />
             ))}
           </>
         )}
+        </EstadoDados>
       </div>
     </div>
   )
@@ -111,7 +113,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
         {item.tipo} {item.marca} · R$ {formatarReal(item.preco)}
       </div>
       <div className="text-[12.5px] text-txt3 mx-0 mt-[3px] mb-[13px]">
-        {item.saldo} peça{item.saldo === 1 ? '' : 's'} sem tamanho definido
+        {plural(item.saldo, 'peça')} sem tamanho definido
       </div>
       <div className="quadra">
         {TAMANHOS_LETRA.map((t) => {
@@ -126,10 +128,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
                 type="button"
                 onClick={() => ajustar(t, 1)}
                 disabled={noTeto}
-                style={{
-                  all: 'unset', cursor: noTeto ? 'default' : 'pointer', opacity: noTeto ? 0.3 : 1,
-                  fontSize: 13, fontWeight: 700,
-                }}
+                style={botaoNu(noTeto, { fontSize: 13, fontWeight: 700 })}
               >
                 {t}
               </button>
@@ -139,10 +138,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
                   aria-label={`Tirar uma peça ${t}`}
                   onClick={() => ajustar(t, -1)}
                   disabled={qtd === 0}
-                  style={{
-                    all: 'unset', cursor: qtd === 0 ? 'default' : 'pointer', opacity: qtd === 0 ? 0.3 : 1,
-                    fontSize: 15, lineHeight: 1, padding: '2px 6px',
-                  }}
+                  style={botaoNu(qtd === 0, { fontSize: 15, lineHeight: 1, padding: '2px 6px' })}
                 >
                   −
                 </button>
@@ -154,10 +150,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
                   aria-label={`Adicionar uma peça ${t}`}
                   onClick={() => ajustar(t, 1)}
                   disabled={noTeto}
-                  style={{
-                    all: 'unset', cursor: noTeto ? 'default' : 'pointer', opacity: noTeto ? 0.3 : 1,
-                    fontSize: 15, lineHeight: 1, padding: '2px 6px',
-                  }}
+                  style={botaoNu(noTeto, { fontSize: 15, lineHeight: 1, padding: '2px 6px' })}
                 >
                   +
                 </button>
@@ -172,12 +165,7 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
           {distribuido} de {item.saldo}
         </span>
       </div>
-      {erro && (
-        <div className="aviso erro">
-          <span className="icone">!</span>
-          <span>{erro}</span>
-        </div>
-      )}
+      {erro && <AvisoErro mensagem={erro} />}
       <button className="botao" disabled={salvando || distribuido === 0} onClick={salvar}>
         {salvando ? 'Salvando…' : 'Salvar distribuição'}
       </button>

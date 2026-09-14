@@ -2,7 +2,7 @@ import { BarcodeDetector, prepareZXingModule } from 'barcode-detector/ponyfill'
 
 // Formatos de varejo, e so eles. Cada formato a mais e trabalho por quadro e
 // mais chance de falso positivo — a etiqueta de roupa e EAN-13 ou Code 128.
-export const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'code_128'] as const
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'code_128'] as const
 
 const NOME_WASM = '/zxing_reader.wasm'
 

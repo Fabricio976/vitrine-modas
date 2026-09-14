@@ -2,7 +2,15 @@
 // parte fiado). A soma das partes tem que bater com o total liquido exato —
 // e a comparacao acontece em centavos inteiros, nunca em float.
 
-export type FormaPagamento = 'pix' | 'dinheiro' | 'cartao' | 'fiado'
+import { formatarReal } from '@/lib/formatar'
+
+/** As formas que a tela oferece hoje. Pix e dinheiro viraram 'avista'. */
+export type FormaPagamento = 'avista' | 'cartao' | 'fiado'
+
+// O banco ainda guarda 'pix' e 'dinheiro' nas vendas anteriores a 2026-09-14.
+// Nenhuma venda nova nasce assim, mas o historico do dia e o extrato do fiado
+// leem essas linhas e precisam saber como chamar cada uma.
+export type FormaGravada = FormaPagamento | 'pix' | 'dinheiro'
 
 export type Pagamento = {
   forma: FormaPagamento
@@ -13,11 +21,17 @@ export type Pagamento = {
 
 export type Rateio = { ok: true } | { ok: false; erro: string }
 
-export const ROTULO_FORMA: Record<FormaPagamento, string> = {
-  pix: 'Pix',
-  dinheiro: 'Dinheiro',
+export const ROTULO_FORMA: Record<FormaGravada, string> = {
+  avista: 'À vista',
   cartao: 'Cartão',
   fiado: 'Fiado',
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+}
+
+/** Rotulo de uma forma lida do banco, que chega como texto solto. */
+export function rotuloDaForma(forma: string): string {
+  return ROTULO_FORMA[forma as FormaGravada] ?? forma
 }
 
 /** Reais -> centavos inteiros. Arredonda porque 8.29 * 100 = 828.99999... */
@@ -26,7 +40,7 @@ export function emCentavos(valor: number): number {
 }
 
 function emReais(centavos: number): string {
-  return (centavos / 100).toFixed(2).replace('.', ',')
+  return formatarReal(centavos / 100)
 }
 
 export function validarRateio(totalLiquido: number, pagamentos: Pagamento[]): Rateio {

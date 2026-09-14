@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { atualizarRetrato, sincronizarFila, sincronizarVinculos } from '@/lib/offline/sincronizar'
 import { contarFila } from '@/lib/offline/deposito'
 import { aguardarSessao } from '@/lib/sessao/portao'
+import { flexionar } from '@/lib/plural'
 
 export function SincronizadorOffline() {
   const [pendentes, setPendentes] = useState(0)
@@ -13,12 +14,12 @@ export function SincronizadorOffline() {
   useEffect(() => {
     let vivo = true
 
-    if (process.env.NODE_ENV === 'production') {
-      if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator) {
+      if (process.env.NODE_ENV === 'production') {
         navigator.serviceWorker.register('/sw.js').catch(() => {})
-      }
-    } else {
-      if ('serviceWorker' in navigator) {
+      } else {
+        // Em dev o service worker so atrapalha: serve build velho. Some com
+        // ele e recarrega a pagina uma vez.
         navigator.serviceWorker.getRegistrations().then((regs) => {
           if (regs.length === 0) return
           Promise.all(regs.map((r) => r.unregister()))
@@ -81,13 +82,13 @@ export function SincronizadorOffline() {
       {(pendentes > 0 || !online) && (
         <div role="status" className="tarja-offline">
           {pendentes > 0
-            ? `${pendentes} ${pendentes === 1 ? 'venda espera' : 'vendas esperam'} para subir — não feche o app`
+            ? `${pendentes} ${flexionar(pendentes, 'venda espera', 'vendas esperam')} para subir — não feche o app`
             : 'Sem internet — a venda continua funcionando'}
         </div>
       )}
       {vinculosDivergentes > 0 && (
         <div role="status" className="tarja-offline">
-          {vinculosDivergentes} {vinculosDivergentes === 1 ? 'código bipado' : 'códigos bipados'} offline
+          {vinculosDivergentes} {flexionar(vinculosDivergentes, 'código bipado', 'códigos bipados')} offline
           {' '}não bateu com a nota — confira em Estoque
         </div>
       )}

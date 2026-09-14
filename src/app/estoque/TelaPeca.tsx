@@ -1,18 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { IconeSetaEsquerda } from '@/components/Icones'
 import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
+import { SugestaoMarca } from '@/components/SugestaoMarca'
+import { ConfirmacaoDestrutiva } from '@/components/ConfirmacaoDestrutiva'
 import { Contador } from '@/components/Contador'
-import { normalizar } from '@/lib/texto'
 import { formatarReal } from '@/lib/formatar'
+import { plural, flexionar } from '@/lib/plural'
 import { acharColisao } from '@/lib/estoque/colisao'
+import { resolverMarca, resolverTipo } from '@/lib/estoque/resolver-cadastro'
 import type { Peca } from '@/lib/estoque/agrupar-pecas'
 import {
   ajustarSaldos, editarPeca, excluirPeca, type LinhaEstoque,
 } from '@/actions/estoque'
-import { criarMarca, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
+import type { Marca, TipoPeca } from '@/actions/catalogo'
 import { invalidarEstoque } from '@/lib/cache/invalidar'
 
 /** Tela da peça: sizes, saldo em bloco, cadastro em bloco, códigos e exclusão. */
@@ -94,40 +97,28 @@ export function TelaPeca({
 
     setSalvandoCadastro(true)
 
-    let marcaId: string | undefined
-
-    if (opts?.sugestaoEscolhida) {
-      marcaId = opts.sugestaoEscolhida.id
-    } else {
-      const existente = marcas.find((m) => normalizar(m.nome) === normalizar(marcaTexto))
-      if (existente) marcaId = existente.id
+    const marca = await resolverMarca(marcaTexto, marcas, {
+      forcarNova: opts?.forcarNovaMarca,
+      escolhida: opts?.sugestaoEscolhida,
+    })
+    if (marca.estado !== 'ok') {
+      setSalvandoCadastro(false)
+      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
+      else setErroCadastro(marca.erro)
+      return
     }
-
-    if (!marcaId) {
-      const respMarca = await criarMarca(marcaTexto.trim(), opts?.forcarNovaMarca ?? false)
-      if (respMarca.erro) {
-        setSalvandoCadastro(false)
-        setErroCadastro(respMarca.erro)
-        return
-      }
-      if (respMarca.sugestao) {
-        setSalvandoCadastro(false)
-        setSugestaoMarca(respMarca.sugestao)
-        return
-      }
-      marcaId = respMarca.marca!.id
-      onMarcaCriada()
-    }
+    if (marca.criada) onMarcaCriada()
+    const marcaId = marca.marca.id
 
     setSugestaoMarca(null)
 
-    const respTipo = await acharOuCriarTipo(tipoTexto.trim())
-    if (respTipo.erro || !respTipo.tipo) {
+    const tipo = await resolverTipo(tipoTexto, tipos)
+    if (tipo.estado === 'erro') {
       setSalvandoCadastro(false)
-      setErroCadastro(respTipo.erro ?? 'Não foi possível cadastrar o tipo de peça.')
+      setErroCadastro(tipo.erro)
       return
     }
-    if (!tipos.some((t) => t.id === respTipo.tipo!.id)) onTipoCriado()
+    if (tipo.criado) onTipoCriado()
 
     // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
     // banco funde de qualquer jeito (editar_item_estoque, via editar_peca) —
@@ -135,7 +126,7 @@ export function TelaPeca({
     if (!opts?.confirmouFusao) {
       const encontradas = peca.itens
         .map((item) => acharColisao(itens, {
-          marcaId: marcaId!, tipo: tipoTexto.trim(), tamanho: item.tamanho,
+          marcaId, tipo: tipoTexto.trim(), tamanho: item.tamanho,
           preco: precoNum, ignorarId: item.id,
         }))
         .filter((c): c is LinhaEstoque => c !== null)
@@ -151,7 +142,7 @@ export function TelaPeca({
     const resultado = await editarPeca({
       itemIds: peca.itens.map((i) => i.id),
       marcaId,
-      tipoId: respTipo.tipo.id,
+      tipoId: tipo.tipo.id,
       preco: precoNum,
     })
     setSalvandoCadastro(false)
@@ -185,19 +176,14 @@ export function TelaPeca({
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={onVoltar}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''}</span>
-      </div>
+      <Topo titulo={`${peca.tipo}${peca.modelo ? ` ${peca.modelo}` : ''}`} aoVoltar={onVoltar} />
       <div className="corpo">
         <div className="cartao">
           <div className="text-[16.5px] font-bold tracking-[-0.01em]">
             {peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''} {peca.marca}
           </div>
           <div className="text-txt3 text-[13.5px] mt-0.5">
-            R$ {formatarReal(peca.preco)} · {peca.saldo} peça{peca.saldo === 1 ? '' : 's'}
+            R$ {formatarReal(peca.preco)} · {plural(peca.saldo, 'peça')}
           </div>
         </div>
 
@@ -225,20 +211,18 @@ export function TelaPeca({
           {erroSaldo && <AvisoErro mensagem={erroSaldo} />}
 
           {confirmandoSaida && (
-            <div className="aviso atencao flex-col gap-[9px]">
-              <span>
-                {vaoSair.map((i) => i.tamanho ?? 'sem tamanho').join(', ')}{' '}
-                fica{vaoSair.length === 1 ? '' : 'm'} sem nenhuma peça e {vaoSair.length === 1 ? 'sai' : 'saem'} do cadastro.
-              </span>
-              <div className="flex gap-[9px]">
-                <button className="botao menor flex-1" disabled={salvandoSaldo} onClick={salvarSaldos}>
-                  {salvandoSaldo ? 'Salvando…' : 'Salvar assim'}
-                </button>
-                <button className="botao vazado menor flex-1" onClick={() => setConfirmandoSaida(false)}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
+            <ConfirmacaoDestrutiva
+              tom="atencao"
+              rotuloConfirmar="Salvar assim"
+              rotuloEmAndamento="Salvando…"
+              emAndamento={salvandoSaldo}
+              aoConfirmar={salvarSaldos}
+              aoCancelar={() => setConfirmandoSaida(false)}
+            >
+              {vaoSair.map((i) => i.tamanho ?? 'sem tamanho').join(', ')}{' '}
+              {flexionar(vaoSair.length, 'fica', 'ficam')} sem nenhuma peça e{' '}
+              {flexionar(vaoSair.length, 'sai', 'saem')} do cadastro.
+            </ConfirmacaoDestrutiva>
           )}
 
           {!confirmandoSaida && (
@@ -272,32 +256,12 @@ export function TelaPeca({
             placeholder="Camiseta"
           />
 
-          {sugestaoMarca && (
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                Já existe uma marca parecida: <strong className="inline">{sugestaoMarca.nome}</strong>.
-              </span>
-            </div>
-          )}
-          {sugestaoMarca && (
-            <div className="dupla">
-              <button
-                className="botao vazado menor"
-                disabled={salvandoCadastro}
-                onClick={() => salvarCadastro({ sugestaoEscolhida: sugestaoMarca })}
-              >
-                Usar &ldquo;{sugestaoMarca.nome}&rdquo;
-              </button>
-              <button
-                className="botao vazado menor"
-                disabled={salvandoCadastro}
-                onClick={() => salvarCadastro({ forcarNovaMarca: true })}
-              >
-                Não, é outra marca
-              </button>
-            </div>
-          )}
+          <SugestaoMarca
+            sugestao={sugestaoMarca}
+            ocupado={salvandoCadastro}
+            aoUsar={(m) => salvarCadastro({ sugestaoEscolhida: m })}
+            aoCriarNova={() => salvarCadastro({ forcarNovaMarca: true })}
+          />
 
           <div className="campo">
             <label>Preço de venda</label>
@@ -315,24 +279,17 @@ export function TelaPeca({
           {erroCadastro && <AvisoErro mensagem={erroCadastro} />}
 
           {colisoes.length > 0 && (
-            <div className="aviso atencao flex-col gap-[9px]">
-              <span>
-                Já existe {colisoes.map((c) => `${c.tamanho ?? 'sem tamanho'} (${c.saldo} peça${c.saldo === 1 ? '' : 's'})`).join(', ')}{' '}
-                nesse preço. Juntar com a peça atual?
-              </span>
-              <div className="flex gap-[9px]">
-                <button
-                  className="botao menor flex-1"
-                  disabled={salvandoCadastro}
-                  onClick={() => salvarCadastro({ confirmouFusao: true })}
-                >
-                  Juntar
-                </button>
-                <button className="botao vazado menor flex-1" onClick={() => setColisoes([])}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
+            <ConfirmacaoDestrutiva
+              tom="atencao"
+              rotuloConfirmar="Juntar"
+              rotuloEmAndamento="Juntando…"
+              emAndamento={salvandoCadastro}
+              aoConfirmar={() => salvarCadastro({ confirmouFusao: true })}
+              aoCancelar={() => setColisoes([])}
+            >
+              Já existe {colisoes.map((c) => `${c.tamanho ?? 'sem tamanho'} (${plural(c.saldo, 'peça')})`).join(', ')}{' '}
+              nesse preço. Juntar com a peça atual?
+            </ConfirmacaoDestrutiva>
           )}
 
           <button className="botao" disabled={salvandoCadastro} onClick={() => salvarCadastro()}>
@@ -360,24 +317,20 @@ export function TelaPeca({
               Excluir peça
             </button>
           ) : (
-            <div className="aviso erro flex-col gap-[9px]">
-              <span>
-                A peça <strong className="inline">{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''} {peca.marca}</strong> some
-                do cadastro — {peca.itens.length} tamanho{peca.itens.length === 1 ? '' : 's'}{' '}
-                ({peca.itens.map((i) => i.tamanho ?? 'sem tamanho').join(', ')})
-                {peca.saldo > 0 ? ` — e o saldo de ${peca.saldo} peça${peca.saldo === 1 ? '' : 's'} é zerado` : ''}.
-                Isso não tem desfazer.
-              </span>
-              {erroExclusao && <AvisoErro mensagem={erroExclusao} />}
-              <div className="flex gap-[9px]">
-                <button className="botao menor flex-1" disabled={excluindo} onClick={excluir}>
-                  {excluindo ? 'Excluindo…' : 'Confirmar exclusão'}
-                </button>
-                <button className="botao vazado menor flex-1" onClick={() => setConfirmandoExclusao(false)}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
+            <ConfirmacaoDestrutiva
+              rotuloConfirmar="Confirmar exclusão"
+              rotuloEmAndamento="Excluindo…"
+              emAndamento={excluindo}
+              aoConfirmar={excluir}
+              aoCancelar={() => setConfirmandoExclusao(false)}
+              rodape={erroExclusao && <AvisoErro mensagem={erroExclusao} />}
+            >
+              A peça <strong className="inline">{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''} {peca.marca}</strong> some
+              do cadastro — {plural(peca.itens.length, 'tamanho')}{' '}
+              ({peca.itens.map((i) => i.tamanho ?? 'sem tamanho').join(', ')})
+              {peca.saldo > 0 ? ` — e o saldo de ${plural(peca.saldo, 'peça')} é zerado` : ''}.
+              Isso não tem desfazer.
+            </ConfirmacaoDestrutiva>
           )}
         </div>
       </div>

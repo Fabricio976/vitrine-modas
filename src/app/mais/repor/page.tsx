@@ -1,14 +1,13 @@
 'use client'
 
-import React from 'react'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { useRouter } from 'next/navigation'
 import { estoqueParado, type ItemParado } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/formatar'
-import { IconeSetaEsquerda } from '@/components/Icones'
-import { Carregando } from '@/components/Carregando'
-import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
+import { EstadoDados } from '@/components/EstadoDados'
+import { plural } from '@/lib/plural'
 
 function rotuloParado(item: ItemParado): string {
   if (item.diasSemVenda === null) return 'nunca vendeu'
@@ -21,18 +20,9 @@ export default function PaginaRepor() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <button className="voltar" onClick={() => router.push('/mais')}>
-          <IconeSetaEsquerda width={20} height={20} />
-        </button>
-        <span className="titulo">O que repor</span>
-      </div>
+      <Topo titulo="O que repor" aoVoltar={() => router.push('/mais')} />
       <div className="corpo">
-        {erroCarregamento ? (
-          <AvisoErro mensagem={erroCarregamento.message} />
-        ) : carregando ? (
-          <Carregando />
-        ) : (
+        <EstadoDados erro={erroCarregamento} carregando={carregando}>
           <>
             <div className="passo">Parado há muito tempo</div>
             {parado.length === 0 ? (
@@ -48,7 +38,7 @@ export default function PaginaRepor() {
                         {item.tipo} {item.marca} {item.tamanho ?? ''}
                       </div>
                       <div className="sub">
-                        R$ {formatarReal(item.preco)} · {item.saldo} peça{item.saldo === 1 ? '' : 's'}
+                        R$ {formatarReal(item.preco)} · {plural(item.saldo, 'peça')}
                       </div>
                     </div>
                     <span className="chip">{rotuloParado(item)}</span>
@@ -57,7 +47,7 @@ export default function PaginaRepor() {
               </div>
             )}
           </>
-        )}
+        </EstadoDados>
       </div>
     </div>
   )

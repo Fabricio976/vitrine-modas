@@ -6,8 +6,11 @@ import { chaves } from '@/lib/cache/chaves'
 import { Doca } from '@/components/Doca'
 import { Carregando } from '@/components/Carregando'
 import { AvisoErro } from '@/components/AvisoErro'
+import { Topo } from '@/components/Topo'
+import { Aviso } from '@/components/Aviso'
+import { plural } from '@/lib/plural'
 import { inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
-import { rotuloMes, mesAnterior } from '@/lib/mes'
+import { rotuloMes, mesAnterior, ultimosMeses } from '@/lib/mes'
 import { resumoDoMes, vendasPorDia, receitaPorMarca, type ResumoMes } from '@/actions/relatorios'
 import { listarVendasDoMes } from '@/actions/vendas'
 import { formatarReal } from '@/lib/formatar'
@@ -46,12 +49,7 @@ export default function PaginaPainel() {
 
   const qtdVendas = vendasDoMes.filter((v) => v.status === 'concluida').length
 
-  const mesesIso: string[] = []
-  let cursor = mesIso
-  for (let i = 0; i < 6; i++) {
-    mesesIso.unshift(cursor)
-    cursor = mesAnterior(cursor)
-  }
+  const mesesIso = ultimosMeses(mesIso, 6)
 
   const { data: resumosEvolucao, isLoading: l6, error: e6 } = useSWR(
     chaves.painelEvolucao(mesesIso),
@@ -116,10 +114,7 @@ export default function PaginaPainel() {
 
   return (
     <div className="tela-app">
-      <div className="topo">
-        <span className="titulo">Painel</span>
-        <span className="direita">{aba === 'mes' ? rotuloMes(mesIso) : '6 meses'}</span>
-      </div>
+      <Topo titulo="Painel" direita={aba === 'mes' ? rotuloMes(mesIso) : '6 meses'} />
       <div className="corpo comdoca">
         <div className="opcoes duas">
           <button className={`opcao centro${aba === 'mes' ? ' escolhida' : ''}`} onClick={() => setAba('mes')}>
@@ -175,9 +170,7 @@ export default function PaginaPainel() {
               <div className="geixo">
                 <span>{diario.length > 0 ? rotuloDiaCurto(diario[0].dia) : ''}</span>
                 {diasSemVenda > 0 && (
-                  <span>
-                    {diasSemVenda} dia{diasSemVenda === 1 ? '' : 's'} sem venda
-                  </span>
+                  <span>{plural(diasSemVenda, 'dia')} sem venda</span>
                 )}
                 <span>hoje</span>
               </div>
@@ -223,13 +216,10 @@ export default function PaginaPainel() {
             </div>
 
             {mesDescontoAlto && (
-              <div className="aviso atencao">
-                <span className="icone">!</span>
-                <span>
-                  <strong className="inline">{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
-                  outros: mesma venda, mais desconto dado.
-                </span>
-              </div>
+              <Aviso tom="atencao">
+                <strong className="inline">{rotuloMes(mesDescontoAlto)}</strong> rendeu menos que os
+                outros: mesma venda, mais desconto dado.
+              </Aviso>
             )}
 
             <div className="cartao">

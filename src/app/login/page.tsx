@@ -3,6 +3,8 @@
 import { Suspense, useActionState, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
+import { Aviso } from '@/components/Aviso'
+import { AvisoErro } from '@/components/AvisoErro'
 import { entrar, type EstadoLogin } from '@/actions/auth'
 import { contarFila } from '@/lib/offline/deposito'
 import { mensagemFilaPendente } from '@/lib/sessao/mensagens'
@@ -14,12 +16,7 @@ function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
   const searchParams = useSearchParams()
   if (escondido || searchParams.get('motivo') !== 'sessao') return null
 
-  return (
-    <div className="aviso atencao">
-      <span className="icone">!</span>
-      <span>Sua sessão expirou. Entre novamente para continuar.</span>
-    </div>
-  )
+  return <Aviso tom="atencao">Sua sessão expirou. Entre novamente para continuar.</Aviso>
 }
 
 /** A fila vive no IndexedDB, então só dá para ler depois que o componente monta. */
@@ -36,12 +33,7 @@ function AvisoFilaPendente() {
 
   if (!aviso) return null
 
-  return (
-    <div className="aviso atencao">
-      <span className="icone">!</span>
-      <span>{aviso}</span>
-    </div>
-  )
+  return <Aviso tom="atencao">{aviso}</Aviso>
 }
 
 export default function PaginaLogin() {
@@ -89,12 +81,7 @@ export default function PaginaLogin() {
             />
           </div>
 
-          {estado.erro && (
-            <div className="aviso erro">
-              <span className="icone">!</span>
-              <span>{estado.erro}</span>
-            </div>
-          )}
+          {estado.erro && <AvisoErro mensagem={estado.erro} />}
 
           <button type="submit" disabled={pendente} className="botao">
             {pendente ? 'Entrando…' : 'Entrar'}
