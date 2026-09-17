@@ -1,6 +1,6 @@
 'use client'
 
-import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho } from '@/lib/tamanhos'
+import { TAMANHOS_LETRA, tipoUsaTamanhoLivre, tipoNaoTemTamanho } from '@/lib/peca/tamanhos'
 
 /**
  * O campo muda de forma conforme o tipo da peça, e é isso que o mantém num

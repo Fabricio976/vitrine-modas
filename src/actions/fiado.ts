@@ -4,7 +4,7 @@ import { criarClienteServidor } from '@/lib/supabase/server'
 import { dataNaLoja } from '@/lib/data'
 import { descreverItemVendido, type ItemVendidoBruto } from '@/lib/venda/item-vendido'
 import { executarRpc } from './rpc'
-import { rotuloDaForma, type FormaPagamento } from '@/lib/pagamentos'
+import { rotuloDaForma, type FormaPagamento } from '@/lib/venda/pagamentos'
 
 export type FormaRecebimento = Exclude<FormaPagamento, 'fiado'>
 

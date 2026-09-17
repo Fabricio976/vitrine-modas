@@ -5,7 +5,7 @@ import {
   arredondarPreco,
   calcularPrecoVenda,
   custoComImposto,
-} from '@/lib/preco'
+} from '@/lib/estoque/preco'
 
 describe('arredondarPreco', () => {
   it('sobe até o próximo múltiplo de 5 descartando os centavos', () => {

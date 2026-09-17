@@ -1,4 +1,4 @@
-import { normalizar } from './texto'
+import { normalizar } from '../texto'
 
 const CORES_UMA_PALAVRA = [
   'PRETO', 'BRANCO', 'AZUL', 'VERMELHO', 'VERDE', 'AMARELO', 'ROXO', 'ROSA',

@@ -13,7 +13,7 @@ import { inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior, ultimosMeses } from '@/lib/mes'
 import { resumoDoMes, vendasPorDia, receitaPorMarca, type ResumoMes } from '@/actions/relatorios'
 import { listarVendasDoMes } from '@/actions/vendas'
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 
 function formatarInteiro(v: number): string {
   return Math.round(v).toLocaleString('pt-BR')

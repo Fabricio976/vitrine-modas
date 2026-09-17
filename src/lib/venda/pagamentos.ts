@@ -1,4 +1,4 @@
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 
 export type FormaPagamento = 'avista' | 'cartao' | 'fiado'
 export type FormaGravada = FormaPagamento | 'pix' | 'dinheiro'

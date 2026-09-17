@@ -16,14 +16,14 @@ import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/
 import { chaveDaPeca, type TamanhoConferencia } from '@/lib/nf/agrupar'
 import { resolverMarca } from '@/lib/estoque/resolver-cadastro'
 import { listarMarcas, listarTipos, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 import {
   ALIQUOTA_INTERNA_PB,
   antecipacaoIcms,
   arredondarPreco,
   calcularPrecoVenda,
   custoComImposto,
-} from '@/lib/preco'
+} from '@/lib/estoque/preco'
 
 function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`

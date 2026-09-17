@@ -1,6 +1,6 @@
 import { normalizar } from '@/lib/texto'
-import { ehTamanho, tipoNaoTemTamanho } from '@/lib/tamanhos'
-import { removerCorFinal } from '@/lib/cores'
+import { ehTamanho, tipoNaoTemTamanho } from '@/lib/peca/tamanhos'
+import { removerCorFinal } from '@/lib/peca/cores'
 
 export type TipoComAliases = { id: string; nome: string; aliases: string[] }
 export type Interpretacao = {

@@ -25,13 +25,13 @@ import { plural } from '@/lib/plural'
 import { acharColisao } from '@/lib/estoque/colisao'
 import { agruparEmPecas, type Peca } from '@/lib/estoque/agrupar-pecas'
 import { resolverMarca, resolverTipo } from '@/lib/estoque/resolver-cadastro'
-import { tipoNaoTemTamanho } from '@/lib/tamanhos'
+import { tipoNaoTemTamanho } from '@/lib/peca/tamanhos'
 import {
   listarEstoque, ajustarSaldo, entradaManual,
   editarItemEstoque, excluirItemEstoque, type LinhaEstoque,
 } from '@/actions/estoque'
 import { listarMarcas, listarTipos, type Marca, type TipoPeca } from '@/actions/catalogo'
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 
 function chipClasse(saldo: number): string {
   if (saldo === 0) return 'perigo'

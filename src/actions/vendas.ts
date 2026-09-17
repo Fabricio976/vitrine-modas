@@ -7,7 +7,7 @@ import {
 import { descreverItemVendido, type ItemVendidoBruto } from '@/lib/venda/item-vendido'
 import { executarRpc } from './rpc'
 
-export type { FormaPagamento, Pagamento } from '@/lib/pagamentos'
+export type { FormaPagamento, Pagamento } from '@/lib/venda/pagamentos'
 
 
 /**

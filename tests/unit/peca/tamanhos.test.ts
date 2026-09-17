@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { compararTamanhos, ehTamanho, tipoUsaTamanhoLivre } from '@/lib/tamanhos'
+import { compararTamanhos, ehTamanho, tipoUsaTamanhoLivre } from '@/lib/peca/tamanhos'
 
 describe('ehTamanho', () => {
   it('aceita tamanhos em letra', () => {

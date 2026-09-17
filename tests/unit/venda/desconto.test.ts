@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reaisDePercentual, percentualDeReais, distribuirDesconto, distribuirAcrescimo } from '@/lib/desconto'
+import { reaisDePercentual, percentualDeReais, distribuirDesconto, distribuirAcrescimo } from '@/lib/venda/desconto'
 
 describe('reaisDePercentual', () => {
   it('calcula o desconto em reais, arredondado ao centavo', () => {

@@ -1,5 +1,5 @@
 import type { LinhaEstoque } from '@/actions/estoque'
-import { compararTamanhos } from '@/lib/tamanhos'
+import { compararTamanhos } from '@/lib/peca/tamanhos'
 
 /**
  * O mínimo que uma linha precisa ter para virar peça.

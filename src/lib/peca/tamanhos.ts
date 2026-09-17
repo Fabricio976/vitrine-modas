@@ -1,4 +1,4 @@
-import { normalizar } from './texto'
+import { normalizar } from '../texto'
 
 export const TAMANHOS_LETRA = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'UNICO'] as const
 

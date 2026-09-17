@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ehCor, removerCorFinal } from '@/lib/cores'
+import { ehCor, removerCorFinal } from '@/lib/peca/cores'
 
 describe('ehCor', () => {
   it('reconhece cor simples ignorando acento e caixa', () => {

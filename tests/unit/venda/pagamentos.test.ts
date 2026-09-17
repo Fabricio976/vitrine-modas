@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emCentavos, validarRateio, type Pagamento } from '@/lib/pagamentos'
+import { emCentavos, validarRateio, type Pagamento } from '@/lib/venda/pagamentos'
 
 const avista = (valor: number): Pagamento => ({ forma: 'avista', valor })
 const fiado = (valor: number): Pagamento => ({ forma: 'fiado', valor, clienteId: 'c1' })

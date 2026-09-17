@@ -1,7 +1,7 @@
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
 import { criarClienteBrowser } from '@/lib/supabase/client'
 import { gerarId } from '@/lib/id'
-import { validarRateio, type Pagamento } from '@/lib/pagamentos'
+import { validarRateio, type Pagamento } from '@/lib/venda/pagamentos'
 import {
   salvarCatalogo, baixarSaldoLocal, enfileirar, lerFila, contarFila,
   atualizarNaFila, removerDaFila, lerCatalogo,

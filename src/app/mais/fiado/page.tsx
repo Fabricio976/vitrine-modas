@@ -10,7 +10,7 @@ import { Aviso } from '@/components/Aviso'
 import { Topo } from '@/components/Topo'
 import { plural } from '@/lib/plural'
 import { listarDevedores } from '@/actions/fiado'
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 
 export default function PaginaFiado() {
   const { data: devedores = [], isLoading: carregando, error: erroCarregamento } = useSWR(chaves.fiadoDevedores(), listarDevedores)

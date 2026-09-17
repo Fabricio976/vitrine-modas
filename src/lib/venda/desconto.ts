@@ -1,4 +1,4 @@
-import { emCentavos } from '@/lib/pagamentos'
+import { emCentavos } from '@/lib/venda/pagamentos'
 
 export function reaisDePercentual(subtotal: number, percentual: number, semTeto = false): number {
   const base = emCentavos(subtotal)

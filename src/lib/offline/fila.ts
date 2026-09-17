@@ -1,4 +1,4 @@
-import type { Pagamento } from '@/lib/pagamentos'
+import type { Pagamento } from '@/lib/venda/pagamentos'
 
 export type ItemFila = {
   itemId: string

@@ -1,4 +1,4 @@
-/** Escape RFC 4180: aspas quando o valor tem vírgula, aspas ou quebra de linha. */
+//Escape RFC 4180: aspas quando o valor tem vírgula, aspas ou quebra de linha.
 function campo(valor: unknown): string {
   if (valor === null || valor === undefined) return ''
 

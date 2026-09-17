@@ -14,14 +14,14 @@ import { dataNaLoja, inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
 import { capitalizar } from '@/lib/texto'
 import { plural } from '@/lib/plural'
 import { rotuloMes, mesAnterior, mesSeguinte, ultimosMeses } from '@/lib/mes'
-import { rotuloDaForma } from '@/lib/pagamentos'
+import { rotuloDaForma } from '@/lib/venda/pagamentos'
 import {
   listarVendasDoMes, listarVendasDoDia, estornarVenda,
   listarRecebimentosDoMes, listarRecebimentosDoDia,
   type VendaDoMes, type RecebimentoFiado,
 } from '@/actions/vendas'
 import { resumoDoMes } from '@/actions/relatorios'
-import { formatarReal } from '@/lib/formatar'
+import { formatarReal } from '@/lib/moeda'
 
 function rotuloDia(dia: string, hoje: string): string {
   const data = new Date(`${dia}T12:00:00Z`)
