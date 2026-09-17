@@ -20,10 +20,7 @@ export type AnaliseNota = {
   linhas: LinhaConferencia[]
   viaIa: boolean
   jaImportada: boolean
-  // Linhas desta nota que a tela nao mostra mais porque uma visita anterior
-  // (importacao parcial) ja lancou exatamente essas -- reenviar o mesmo
-  // arquivo so oferece o que ainda falta.
-  linhasJaLancadas: number
+  linhasJaLancadas: number // Linhas desta nota que a tela nao mostra mais porque uma visita anterior (importacao parcial), só mostra o que ainda nao entrou
   marcaId: string | null
   marcaNome: string | null
   origemMarca: OrigemMarca | null
@@ -41,8 +38,7 @@ function formatoAceito(arquivo: File): boolean {
 }
 
 /**
- * Uma compra costuma chegar como duas ou três notas, então o upload aceita
- * vários arquivos e devolve uma análise por arquivo. Elas são conferidas e
+ * O upload aceita vários arquivos e devolve uma análise por arquivo. Elas são conferidas e
  * confirmadas uma de cada vez: cada nota tem sua própria chave de acesso e sua
  * própria checagem de duplicata, e fundir tudo numa conferência só perderia isso.
  */
@@ -63,9 +59,6 @@ export async function analisarNotas(
     if (arquivo.size > TAMANHO_MAXIMO) return { erro: `"${arquivo.name}" passa de 10 MB.` }
   }
 
-  // Cada arquivo e independente (le, nao escreve nada), entao roda em paralelo:
-  // com varios caindo no fallback de IA, processar em serie multiplicava a
-  // espera pelo numero de arquivos com o caixa travado em "Lendo…".
   const resultados = await Promise.all(
     arquivos.map((arquivo) => arquivo.arrayBuffer().then((buf) => analisarUm(new Uint8Array(buf)))),
   )
@@ -105,17 +98,12 @@ async function analisarUm(
   const tipos = (tiposBrutos ?? []) as TipoComAliases[]
   const listaMarcas = marcas ?? []
 
-  // Resolução da marca, do sinal mais barato para o mais caro: um CNPJ já visto
-  // resolve em silêncio; senão, a dica do domínio do e-mail é comparada com as
-  // marcas conhecidas.
   const porCnpj = extracao.cabecalho.cnpj
     ? listaMarcas.find((m) => m.cnpj_emitente === extracao.cabecalho.cnpj)
     : undefined
 
   const sugerida = extracao.cabecalho.marcaSugerida
   const porNome = !porCnpj && sugerida
-    // sugerirParecido devolve null em acerto exato — não há o que corrigir —,
-    // então a busca por nome idêntico vem logo atrás.
     ? sugerirParecido(sugerida, listaMarcas, (m) => m.nome)
       ?? listaMarcas.find((m) => m.nome.toUpperCase() === sugerida.toUpperCase())
     : undefined
@@ -132,9 +120,7 @@ async function analisarUm(
 
   // Guarda contra duplicata, por peça: uma importação anterior (parcial ou
   // completa) desta mesma nota já carimbou em movimentos_estoque o carimbo de
-  // cada peça que lançou -- e a peça é o par linha+tamanho, não a linha, já que
-  // uma linha da conferência vira uma peça de estoque por tamanho. Reabrir o
-  // mesmo arquivo filtra essas fora e sobra só o que ainda não foi.
+  // cada peça que lançou. Reabrir o mesmo arquivo filtra essas fora e sobra só o que ainda não foi.
   let linhas = agruparLinhas(extracao.itens, tipos)
   let jaImportada = false
   let linhasJaLancadas = 0
@@ -146,18 +132,12 @@ async function analisarUm(
       .eq('nf_chave', extracao.cabecalho.chaveAcesso)
 
     if (movsExistentes && movsExistentes.length > 0) {
-      // Nota tocada por uma importação de antes deste carimbo por linha
-      // existir: não há como saber com segurança quais linhas exatamente já
-      // entraram, então o bloqueio continua sendo da nota inteira.
       if (movsExistentes.some((m) => !m.nf_linha_chave)) {
         jaImportada = true
       } else {
         const chavesLancadas = new Set(movsExistentes.map((m) => m.nf_linha_chave as string))
         const totalAntes = linhas.length
 
-        // Uma linha pode ter só parte dos tamanhos lançada (o usuário lançou as
-        // peças acima de R$70 e deixou o resto). Aí ela volta com os tamanhos
-        // que faltam, e não some inteira nem reaparece inteira.
         linhas = linhas
           .map((l) => {
             const tamanhos = l.tamanhos.filter((t) => !chavesLancadas.has(chaveDaPeca(l.chave, t.tamanho)))
@@ -195,9 +175,6 @@ export type LinhaFinal = {
   modelo: string | null
   codigosBarras: string[]
   codigosIdentificacao: string[]
-  // Chave de agrupamento da linha (ver agrupar.ts), gravada em
-  // movimentos_estoque.nf_linha_chave -- é o que permite lançar só parte da
-  // nota agora e completar o resto depois, sem duplicar o que já entrou.
   chave: string
 }
 

@@ -1,9 +1,5 @@
 import { normalizar } from './texto'
 
-// Vocabulário fixo, no mesmo espírito de TAMANHOS_LETRA em tamanhos.ts: cobre
-// as cores reais vistas em notas do fornecedor Maresia/Sand Beach. Uma cor
-// nova e desconhecida não quebra nada — só fica dentro do "modelo" em vez de
-// ser removida, o mesmo comportamento de hoje (sem regressão).
 const CORES_UMA_PALAVRA = [
   'PRETO', 'BRANCO', 'AZUL', 'VERMELHO', 'VERDE', 'AMARELO', 'ROXO', 'ROSA',
   'CINZA', 'MARROM', 'BEGE', 'DOURADO', 'PRATA', 'LARANJA', 'BORDO', 'CAQUI',

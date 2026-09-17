@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { IconeCheck } from './Icones'
 
-/** Os quatro tons de aviso do app, cada um com o glifo que já era escrito à mão. */
 export type TomAviso = 'erro' | 'atencao' | 'ouro' | 'ok'
 
 const GLIFO: Record<TomAviso, ReactNode> = {
@@ -18,7 +17,6 @@ export function Aviso({
   children,
 }: {
   tom: TomAviso
-  /** Sobrescreve o glifo do tom — a conferência de nota usa "?" para o que ela não sabe. */
   glifo?: ReactNode
   className?: string
   children: ReactNode

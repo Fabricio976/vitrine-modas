@@ -2,7 +2,6 @@
 
 import { IconeMenos, IconeMais } from './Icones'
 
-/** Stepper +/- com os botões em círculo, ao redor do valor. */
 export function Contador({
   valor,
   minimo = 0,

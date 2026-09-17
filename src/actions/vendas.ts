@@ -9,18 +9,19 @@ import { executarRpc } from './rpc'
 
 export type { FormaPagamento, Pagamento } from '@/lib/pagamentos'
 
+
+/**
+ * A parte desta venda que saiu fiado — zero na esmagadora maioria delas.
+ *
+ * Sai da soma do dia porque ainda não é receita o fiado só
+ * conta quando o cliente paga, e aí entra no mês do pagamento. A linha da
+ * venda continua mostrando total, porque a venda foi aquilo mesmo; quem
+ * explica a diferença é o rótulo "Fiado" que já aparece nela.
+ */
 export type VendaDoDia = {
   id: string
   hora: string
   total: number
-  /**
-   * A parte desta venda que saiu fiado — zero na esmagadora maioria delas.
-   *
-   * Sai da soma do dia porque ainda não é receita: desde 2026-09-14 o fiado só
-   * conta quando o cliente paga, e aí entra no mês do pagamento. A linha da
-   * venda continua mostrando `total`, porque a venda foi aquilo mesmo; quem
-   * explica a diferença é o rótulo "Fiado" que já aparece nela.
-   */
   fiado: number
   desconto: number
   formasPagamento: string[] // Uma venda pode ter mais de uma: "à vista + fiado"
@@ -46,8 +47,6 @@ export type RecebimentoFiado = {
   forma: string
 }
 
-// As duas listagens leem a mesma coisa; só a janela de tempo muda. Manter dois
-// selects em paralelo fazia uma delas ganhar campo novo e a outra não.
 const CAMPOS_VENDA = `
   id, criado_em, total_liquido, desconto_total, status,
   venda_pagamentos(forma, valor),
@@ -116,8 +115,6 @@ export async function listarVendasDoMes(mesIso?: string): Promise<VendaDoMes[]> 
   return ((data ?? []) as unknown as VendaBruta[]).map(paraVendaDoMes)
 }
 
-// Mesma dupla de janelas das vendas, pelo mesmo motivo: a tela do dia mostra
-// hoje quando está no mês corrente e o mês inteiro quando você volta no tempo.
 const CAMPOS_RECEBIMENTO = 'id, criado_em, valor, forma, clientes(nome)'
 
 type RecebimentoBruto = {

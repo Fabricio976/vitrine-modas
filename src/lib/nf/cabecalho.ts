@@ -6,14 +6,6 @@ export type CabecalhoNota = {
   emitente: string | null
   cnpj: string | null
   marcaSugerida: string | null
-  /**
-   * A nota nem sempre diz a marca. `true` significa que o palpite veio do
-   * domínio do e-mail do emitente — escolha do próprio fornecedor, então erra
-   * pouco. `false` significa que foi deduzido da razão social, que só coincide
-   * com o nome comercial por sorte: "ONDAS IND.E COM.DE CONFECCOES LTDA."
-   * vende como Greenish. Quem consome usa isso para decidir se pré-preenche o
-   * campo ou se apenas oferece a sugestão.
-   */
   marcaConfiavel: boolean
   valorTotal: number | null
 }
@@ -67,9 +59,6 @@ function extrairChave(texto: string): string | null {
 }
 
 function extrairEmitente(texto: string): string | null {
-  // "RECEBEMOS DE <razão social> OS PRODUTOS/SERVIÇOS" é texto obrigatório em
-  // todo DANFE, o que faz dele o lugar mais confiável para ler o emitente.
-  // [\s\S] em vez do flag /s: o alvo do tsconfig é ES2017, que não tem dotAll.
   const m = texto.match(/RECEBEMOS DE\s+([\s\S]+?)\s+OS PRODUTOS/i)
   return m ? m[1].replace(/\s+/g, ' ').trim() : null
 }
@@ -79,15 +68,6 @@ function extrairCnpj(texto: string): string | null {
   return m ? m[1].replace(/\D/g, '') : null
 }
 
-/**
- * Do sinal mais forte para o mais fraco: e-mail primeiro, razão social depois.
- *
- * Não há terceiro degrau de propósito. Perguntar a marca a um modelo de
- * linguagem foi testado com estas duas notas e ele respondeu "Ondas Biquínis"
- * e "Sand Beach" — ambos errados, ambos com alta confiança e fonte inventada.
- * O único sinal que de fato resolve o caso Greenish é o CNPJ que o usuário já
- * confirmou uma vez, e esse vive no banco, não aqui.
- */
 function extrairMarca(
   texto: string,
   emitente: string | null,
@@ -124,7 +104,6 @@ export function marcaDaRazaoSocial(emitente: string): string | null {
     proprios.push(token)
   }
 
-  // "CASA DE MODAS" cortaria em MODAS e deixaria um "DE" pendurado.
   while (proprios.length > 0 && CONECTORES.has(normalizar(proprios[proprios.length - 1]))) {
     proprios.pop()
   }
@@ -135,12 +114,9 @@ export function marcaDaRazaoSocial(emitente: string): string | null {
 }
 
 function extrairValorTotal(texto: string): number | null {
-  // Padrão: "VALOR NOTA R$ 4.070,05"
   const m1 = texto.match(/VALOR NOTA\s*R\$\s*([\d.,]+)/i)
   if (m1) return numeroBr(m1[1])
 
-  // Padrão DANFE: cabeçalho com linha de rótulos terminando em VALOR TOTAL DA NOTA.
-  // A linha seguinte contém os valores na mesma ordem, sendo o último o total da nota.
   const linhas = texto.split(/\r?\n/)
   for (let i = 0; i < linhas.length; i++) {
     if (/VALOR TOTAL DA NOTA/i.test(linhas[i])) {

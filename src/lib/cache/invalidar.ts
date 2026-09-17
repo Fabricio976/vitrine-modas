@@ -1,6 +1,5 @@
 import { mutate } from 'swr'
 
-/** Revalida toda chave de cache que comece por um dos prefixos. */
 function invalidar(...prefixos: string[]) {
   return mutate((chave) => typeof chave === 'string' && prefixos.some((p) => chave.startsWith(p)))
 }

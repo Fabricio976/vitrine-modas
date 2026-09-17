@@ -1,13 +1,7 @@
 import type { ReactNode } from 'react'
 import { IconeSetaEsquerda } from './Icones'
 
-/**
- * A barra de título das telas.
- *
- * `aoVoltar` põe a setinha à esquerda; sem ela o título começa na borda, que é
- * o caso das telas de primeiro nível (as que têm Doca). `esquerda` é para a
- * única tela que põe outra coisa ali — o logo, em Vender.
- */
+
 export function Topo({
   titulo,
   aoVoltar,
@@ -19,7 +13,6 @@ export function Topo({
   aoVoltar?: () => void
   esquerda?: ReactNode
   direita?: ReactNode
-  /** Classes extras no bloco da direita, para quem põe controles ali em vez de texto. */
   classeDireita?: string
 }) {
   return (

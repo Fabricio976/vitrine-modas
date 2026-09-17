@@ -1,10 +1,3 @@
-/**
- * UUID v4. `crypto.randomUUID()` exige contexto seguro (https ou localhost) —
- * fica indisponível ao acessar a loja pelo IP da rede local em http, o que
- * derrubava a venda com "crypto.randomUUID is not a function". `getRandomValues`
- * não tem essa restrição, então monta o UUID manualmente a partir dele quando
- * `randomUUID` não existir.
- */
 export function gerarId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()

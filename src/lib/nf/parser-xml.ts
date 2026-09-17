@@ -76,10 +76,6 @@ export function parsearNotaXml(xml: string): {
       emitente: razaoSocial,
       cnpj: texto(infNFe.emit?.CNPJ)?.replace(/\D/g, '') ?? null,
       marcaSugerida: razaoSocial ? marcaDaRazaoSocial(razaoSocial) : null,
-      // Nome tirado da razao social e palpite fraco por definicao — "ONDAS
-      // IND.E COM.DE CONFECCOES LTDA." vende como Greenish. Quem resolve de
-      // verdade e o CNPJ ja confirmado no banco, e isso acontece em
-      // analisarUm, nao aqui.
       marcaConfiavel: false,
       valorTotal: numeroOuNulo(infNFe.total?.ICMSTot?.vNF),
     },
@@ -95,23 +91,14 @@ export function parsearNotaXml(xml: string): {
  * de cabeca a cada nota.
  *
  * Devolve `null` sempre que a diferenca simples de aliquotas deixa de valer,
- * porque nesses casos um numero plausivel e pior que numero nenhum — ele
- * gravaria custo errado sem nada na tela indicando:
- *
- * - sem `pICMS`: CST 40, 41, 50 e 60 (isenta, nao tributada, suspensao, ST ja
- *   retido) nao tem aliquota nenhuma para abater;
- * - com `pRedBC`: base reduzida, entao a carga efetiva nao e o `pICMS` cheio;
- * - com ST no item: o imposto ja foi retido com MVA pelo fornecedor e a
- *   entrada segue outro regime.
- *
- * Quando devolve `null` a tela pede o percentual ao usuario, dizendo o motivo.
+ * porque nesses casos um numero plausivel e pior que numero nenhum
  */
 function icmsDoItem(imposto: unknown): number | null {
   const grupo = (imposto as { ICMS?: unknown } | undefined)?.ICMS
   if (typeof grupo !== 'object' || grupo === null) return null
 
   // O layout da NF-e poe um unico filho dentro de <ICMS>, nomeado pelo CST
-  // (ICMS00, ICMS20, ICMSSN101...). Qual deles veio nao importa aqui; importa
+  // Qual deles veio nao importa aqui; importa
   // se ele traz aliquota utilizavel.
   const dados = Object.values(grupo as Record<string, unknown>).find(
     (v): v is Record<string, unknown> => typeof v === 'object' && v !== null,

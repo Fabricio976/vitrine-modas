@@ -65,7 +65,7 @@ export function custoComImposto(custo: number, impostoPercentual: number): numbe
 
 /**
  * Arredonda um preço para o múltiplo de 5 mais próximo por cima, descartando
- * os centavos: 102,90 vira 105 e 206,90 vira 210, mas 135,90 vira 135 —
+ * os centavos: 102,90 vira 105 e 206,90 vira 205, mas 135,90 vira 135 —
  * quando a parte inteira já é múltiplo de 5, os centavos simplesmente caem.
  * É a regra de etiqueta da loja: preço fechado, sem centavo.
  *

@@ -1,12 +1,6 @@
 import type { Marca } from '@/actions/catalogo'
 import { Aviso } from './Aviso'
 
-/**
- * A pergunta "não seria esta marca que já existe?", com as duas saídas.
- *
- * Aparece antes de criar uma marca nova parecida com uma cadastrada — é o que
- * segura a duplicata que depois só a fusão desfaz.
- */
 export function SugestaoMarca({
   sugestao,
   ocupado,

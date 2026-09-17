@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vitrine Modas
 
-## Getting Started
+Sistema de gestão de loja de roupas (estoque, vendas, fiado, catálogo), construído como PWA offline-first.
 
-First, run the development server:
+## Arquitetura
+
+### Offline-first (PWA)
+O app é uma Progressive Web App com suporte offline completo:
+- `sincronizador.tsx` — componente raiz que sincroniza operações pendentes
+- `lib/offline/` — fila de operações com IndexedDB (`deposito.ts`, `fila.ts`, `sincronizar.ts`)
+- Manifest PWA com ícone e configuração de app instalável
+
+### Lógica no banco (fat database)
+As regras de negócio de escrita vivem como RPCs do PostgreSQL (Supabase), não no código TypeScript. O servidor Next.js atua como um intermediário fino que traduz erros e revalida cache.
+
+### Mobile-first para balcão
+- `maximumScale: 1` para evitar zoom no iOS
+- Componentes pensados para uso em balcão de loja (leitor de código de barras, interface touch)
+- Tudo em português brasileiro (nomes de funções, rotas, comentários)
+
+### IA integrada
+Usa o Google GenAI SDK (`@google/genai`) para ler notas fiscais eletrônicas (DANFE em PDF) e extrair cabeçalho, marca e itens automaticamente (`src/lib/nf/gemini.ts`).
+
+## Como rodar
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+O dev server sobe com HTTPS experimental (`--experimental-https`, necessário para a leitura de código de barras pela câmera). Abra `https://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | Descrição |
+| --- | --- |
+| `npm run dev` | servidor de desenvolvimento |
+| `npm run build` / `npm start` | build e produção |
+| `npm run lint` | ESLint |
+| `npm test` / `npm run test:watch` | testes unitários (Vitest) |
+| `npm run test:db` | testes de integração contra o banco (usa `.env.local`) |
+| `npm run db:link` | vincula o projeto Supabase local |
+| `npm run db:push` | aplica migrações pendentes no Supabase |
+| `npm run deploy` | build e deploy em produção (Netlify) |
 
-## Learn More
+## Stack
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Next.js 16 + React 19
+- Supabase (PostgreSQL + Auth)
+- Tailwind CSS 4
+- Google GenAI SDK

@@ -13,8 +13,6 @@ export function rotaAposVeredito(veredito: Veredito, caminhoAtual: string): stri
 
   if (veredito.estado === 'sem-sessao') {
     if (noLogin) return null
-    // Só quem tinha sessão recebe o aviso de expiração; para quem nunca logou
-    // aquele texto seria falso.
     return veredito.motivo === 'expirou' ? '/login?motivo=sessao' : '/login'
   }
   if (veredito.estado === 'liberado') return noLogin ? '/' : null

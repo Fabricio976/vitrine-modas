@@ -11,7 +11,6 @@ import { mensagemFilaPendente } from '@/lib/sessao/mensagens'
 
 const ESTADO_INICIAL: EstadoLogin = { erro: '' }
 
-/** Isolado num componente próprio porque useSearchParams exige um Suspense boundary. */
 function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
   const searchParams = useSearchParams()
   if (escondido || searchParams.get('motivo') !== 'sessao') return null
@@ -19,7 +18,6 @@ function AvisoSessaoExpirada({ escondido }: { escondido: boolean }) {
   return <Aviso tom="atencao">Sua sessão expirou. Entre novamente para continuar.</Aviso>
 }
 
-/** A fila vive no IndexedDB, então só dá para ler depois que o componente monta. */
 function AvisoFilaPendente() {
   const [aviso, setAviso] = useState<string | null>(null)
 

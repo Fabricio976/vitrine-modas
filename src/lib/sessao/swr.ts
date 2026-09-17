@@ -1,7 +1,6 @@
 import type { BareFetcher, Middleware } from 'swr'
 import { aguardarSessao, type Veredito } from '@/lib/sessao/portao'
 
-/** Lançado quando a busca foi barrada por não haver sessão. O redirect para /login já está a caminho. */
 export class SessaoAusente extends Error {
   constructor() {
     super('sem sessão')

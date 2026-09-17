@@ -41,19 +41,17 @@ async function extrairNotaPdf(pdf: Uint8Array): Promise<ExtracaoNota> {
   return { ...viaIa, viaIa: true }
 }
 
-// Assinatura de arquivo, não MIME nem extensão: o navegador reporta upload de
-// XML de forma inconsistente (text/xml, application/xml, ou vazio no iOS).
-const ASSINATURA_PDF = [0x25, 0x50, 0x44, 0x46] // "%PDF"
+const ASSINATURA_PDF = [0x25, 0x50, 0x44, 0x46]
 
 function ehPdf(bytes: Uint8Array): boolean {
   return ASSINATURA_PDF.every((b, i) => bytes[i] === b)
 }
 
 function ehXml(bytes: Uint8Array): boolean {
-  return bytes[primeiroSignificativo(bytes)] === 0x3c // "<"
+  return bytes[primeiroSignificativo(bytes)] === 0x3c 
 }
 
-/** Pula BOM UTF-8 e espaço em branco antes do prólogo. */
+// Pula BOM UTF-8 e espaço em branco antes do prólogo. 
 function primeiroSignificativo(bytes: Uint8Array): number {
   let i = 0
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3
@@ -62,7 +60,7 @@ function primeiroSignificativo(bytes: Uint8Array): number {
 }
 
 /**
- * NF-e costuma vir em UTF-8, mas emissor antigo ainda manda ISO-8859-1. Ler
+ * NF-e costuma vir em UTF-8, mas emissor antigo ainda manda. Ler
  * latin-1 como UTF-8 destroi acento na descrição, e a descrição é o que casa o
  * tipo de peça na conferência — o estrago não apareceria como erro, só como
  * item sem tipo reconhecido.

@@ -1,6 +1,3 @@
-// IndexedDB cru, sem biblioteca: sao ~5 operacoes e uma dependencia nova nao se
-// paga. Este arquivo e so I/O — toda decisao mora em fila.ts, que tem teste.
-
 import type { VendaNaFila } from '@/lib/offline/fila'
 import type { VinculoNaFila } from '@/lib/offline/vinculos'
 
@@ -85,7 +82,7 @@ async function trocarTudo(loja: string, linhas: object[]): Promise<void> {
   })
 }
 
-/** Substitui o retrato inteiro. Chamado sempre que houver internet. */
+// Substitui o retrato inteiro. Chamado sempre que houver internet
 export async function salvarCatalogo(linhas: LinhaCatalogo[], clientes: ClienteLocal[]): Promise<void> {
   await trocarTudo(CATALOGO, linhas)
   await trocarTudo(CLIENTES, clientes)
@@ -118,7 +115,7 @@ export async function baixarSaldoLocal(itemId: string, quantidade: number): Prom
   })
 }
 
-/** `put` grava e regrava pelo mesmo id, então entrar na fila e atualizar na fila são a mesma escrita. */
+// `put` grava e regrava pelo mesmo id, então entrar na fila e atualizar na fila são a mesma escrita
 export async function enfileirar(venda: VendaNaFila): Promise<void> {
   await transacao(FILA, 'readwrite', (s) => s.put(venda))
 }
@@ -142,7 +139,6 @@ export type CodigoLocal = {
   itemId: string
 }
 
-/** Substitui o retrato inteiro de códigos. */
 export async function salvarCodigos(codigos: CodigoLocal[]): Promise<void> {
   await trocarTudo(CODIGOS, codigos)
 }
@@ -163,12 +159,10 @@ export async function removerVinculoDaFila(id: string): Promise<void> {
   await transacao(VINCULOS, 'readwrite', (s) => s.delete(id))
 }
 
-/** Guarda o código localmente na hora do aprendizado, para a próxima bipada já achar. */
 export async function guardarCodigo(c: CodigoLocal): Promise<void> {
   await transacao(CODIGOS, 'readwrite', (s) => s.put(c))
 }
 
-/** Apaga um vínculo local que o servidor contradisse. */
 export async function removerCodigoLocal(codigo: string): Promise<void> {
   await transacao(CODIGOS, 'readwrite', (s) => s.delete(codigo))
 }

@@ -59,12 +59,6 @@ export async function listarEstoque(
   }))
 }
 
-/**
- * Acha a linha de estoque de marca+tipo+tamanho+preço (criando se preciso) e
- * dá entrada, tudo numa RPC só (`entrada_manual_item`, `security definer`).
- * itens_estoque não aceita mais INSERT/UPDATE direto de `authenticated` só
- * essa e as demais funções de escrita conseguem mudar saldo ou custo.
- */
 export async function entradaManual(input: {
   marcaId: string
   tipoId: string

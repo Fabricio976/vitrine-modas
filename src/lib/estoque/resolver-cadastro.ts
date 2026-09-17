@@ -32,8 +32,6 @@ export async function resolverMarca(
   const resp = await criarMarca(nome, opts?.forcarNova ?? false)
   if (resp.erro) return { estado: 'erro', erro: resp.erro }
   if (resp.sugestao) return { estado: 'sugestao', sugestao: resp.sugestao }
-  // Sem marca, sem sugestão e sem erro é contrato quebrado, não caso normal:
-  // vira erro visível em vez de seguir com uma marca indefinida.
   if (!resp.marca) return { estado: 'erro', erro: 'Não foi possível cadastrar a marca.' }
 
   return { estado: 'ok', marca: resp.marca, criada: true }
@@ -43,7 +41,6 @@ export type ResolucaoTipo =
   | { estado: 'ok'; tipo: TipoPeca; criado: boolean }
   | { estado: 'erro'; erro: string }
 
-/** Sem etapa de sugestão: o dicionário de tipos é pequeno e já vem semeado. */
 export async function resolverTipo(texto: string, conhecidos: TipoPeca[]): Promise<ResolucaoTipo> {
   const resp = await acharOuCriarTipo(texto.trim())
   const tipo = resp.tipo

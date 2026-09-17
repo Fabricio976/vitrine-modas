@@ -61,8 +61,6 @@ export default function PaginaEstoque() {
     const linha = await resolverCodigo(codigo)
 
     if (linha) {
-      // Peca ja conhecida: leva direto para o ajuste de saldo dela, que e o
-      // que se quer fazer com uma peca que ja existe no estoque.
       const item = itens.find((i) => i.id === linha.id)
       if (item) { setPasso({ nome: 'ajustar', item }); return }
     }

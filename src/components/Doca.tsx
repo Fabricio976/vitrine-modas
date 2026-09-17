@@ -11,7 +11,6 @@ const ITENS = [
   { href: '/mais', rotulo: 'Mais', Icone: IconeGrafico },
 ] as const
 
-/** Nome do evento que a Doca dispara ao tocar na seção onde o usuário já está. */
 export const EVENTO_REINICIAR_SECAO = 'doca:reiniciar-secao'
 
 export function Doca() {
@@ -27,10 +26,6 @@ export function Doca() {
             href={href}
             className={`item${ativo ? ' ativo' : ''}`}
             onClick={() => {
-              // Ja esta nessa secao: o Link nao navega (mesma rota), entao a
-              // pagina nunca remonta pra voltar sozinha ao passo principal. O
-              // evento e o gatilho que cada tela usa pra resetar seu proprio
-              // estado — ex.: sair do "toque 3" de Vender e voltar pra "qual marca?".
               if (ativo) window.dispatchEvent(new CustomEvent(EVENTO_REINICIAR_SECAO))
             }}
           >

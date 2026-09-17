@@ -45,11 +45,6 @@ export async function entrar(_estadoAnterior: EstadoLogin, formData: FormData): 
 
 export async function sair() {
   const supabase = await criarClienteServidor()
-  // scope 'local': sai só deste aparelho. O padrão do Supabase é 'global', que
-  // invalidaria a sessão em TODOS os aparelhos e a loja usa uma conta só com
-  // duas pessoas logadas ao mesmo tempo (dono conferindo estoque, atendente
-  // vendendo). Com o padrão, o dono saindo derrubaria a atendente no meio da
-  // venda e o carrinho, que não é persistido, iria junto.
   await supabase.auth.signOut({ scope: 'local' })
   revalidatePath('/', 'layout')
   redirect('/login')

@@ -29,19 +29,11 @@ function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
-/**
- * Lê um percentual digitado, aceitando vírgula.
- *
- * Campo vazio ou rabisco vira 0 — que aqui significa "não acrescenta nada",
- * um estado legítimo, e não um erro escondido: quem valida se a nota pode ser
- * confirmada é `confirmar()`, olhando o preço final de cada linha.
- */
 function percentual(texto: string): number {
   const n = Number(texto.replace(',', '.'))
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** 8 vira "8", 7.5 vira "7,5" — percentual como se escreve, não como o JS imprime. */
 function comoPercentual(n: number): string {
   return String(n).replace('.', ',')
 }
@@ -64,7 +56,7 @@ function impostoDaLinha(icmsPercentual: number | null, digitado: string): number
   return digitado.trim() === '' ? null : percentual(digitado)
 }
 
-/** Junta o que o SWR já sabe com o que o assistente acabou de criar nesta sessão do wizard, sem duplicar. */
+//  Junta o que o SWR já sabe com o que o assistente acabou de criar nesta sessão do wizard, sem duplicar.
 function mesclar<T extends { id: string }>(base: T[], adicionados: T[]): T[] {
   const idsBase = new Set(base.map((b) => b.id))
   const novos = adicionados.filter((a) => !idsBase.has(a.id))
@@ -78,20 +70,12 @@ type LinhaEditavel = {
   termoTipo: string
   tipoEraDesconhecido: boolean
   modelo: string | null
-  // Os tamanhos que a linha reúne, cada um com seus EANs. A tela não mostra
-  // tamanho (ele já está na descrição de cada item), mas o estoque é por
-  // tamanho, então a linha guarda a divisão e a gravação a expande de volta.
   tamanhos: TamanhoConferencia[]
-  /** Soma de `tamanhos[].quantidade`. */
   quantidade: number
   preco: number
   custo: number
   codigosIdentificacao: string[]
-  // Alíquota de ICMS que a nota recolheu para a origem, ou null quando a nota
-  // não traz. É daqui que sai a antecipação de cada linha.
-  icmsPercentual: number | null
-  // Se ficar desmarcada, a linha não entra nesta confirmação -- continua
-  // disponível para lançar depois, reenviando o mesmo arquivo.
+  icmsPercentual: number | null// Alíquota de ICMS que a nota recolheu para a origem, ou null quando a nota não traz
   selecionada: boolean
 }
 
@@ -113,18 +97,8 @@ export default function PaginaNota() {
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
-
-  // Margem desta nota, como texto para o campo poder ficar vazio: enquanto não
-  // é informada, o preço mostrado é o próprio custo da nota.
   const [margem, setMargem] = useState('')
-
-  // Antecipação das linhas que a nota não deixou derivar. Fica vazio na
-  // maioria das notas — a tela nem mostra o campo quando não precisa dele.
   const [impostoManual, setImpostoManual] = useState('')
-
-  // Atalho para pré-selecionar de uma vez as linhas com preço a partir de um
-  // valor (ex.: peças acima de R$70 têm outro cálculo de imposto e lançam
-  // agora; o resto fica pra próxima leitura desta mesma nota).
   const [limiarPreco, setLimiarPreco] = useState('')
 
   const { data: swrMarcas, error: erroMarcas } = useSWR(chaves.catalogoMarcas(), listarMarcas)
@@ -133,11 +107,8 @@ export default function PaginaNota() {
 
   const marcas = useMemo(() => mesclar(swrMarcas ?? [], marcasNovas), [swrMarcas, marcasNovas])
   const tipos = useMemo(() => mesclar(swrTipos ?? [], tiposNovos), [swrTipos, tiposNovos])
-
   const analise = fila[indice] ?? null
 
-  // Antecipações que esta nota permite derivar, e as linhas que ela não
-  // permite. O campo de imposto na tela existe só por causa das segundas.
   const impostosDerivados = useMemo(() => {
     const vistos = new Set<number>()
     for (const l of linhas) {
@@ -157,15 +128,9 @@ export default function PaginaNota() {
     setSugestaoMarca(null)
     setMarcaConfirmada(false)
     setMarcaId(a.marcaId)
-    // A margem é decisão de quem está conferindo, então nunca vem preenchida.
-    // O imposto digitado também zera: ele vale só para as linhas sem ICMS
-    // desta nota, e a próxima nota pode nem ter nenhuma.
     setMargem('')
     setImpostoManual('')
     setLimiarPreco('')
-    // Palpite tirado da razão social fica de fora do campo: ele acerta por
-    // coincidência ("ONDAS IND.E COM." vende como Greenish) e um campo já
-    // preenchido convida a confirmar no automático.
     setMarcaTexto(a.origemMarca === 'razao-social' ? '' : (a.marcaNome ?? ''))
     setLinhas(
       a.linhas.map((l) => ({
@@ -177,8 +142,7 @@ export default function PaginaNota() {
         modelo: l.modelo,
         tamanhos: l.tamanhos,
         quantidade: l.quantidade,
-        // Sem margem ainda: o preço nasce igual ao custo da nota.
-        preco: l.custoUnitario,
+        preco: l.custoUnitario, // Sem margem ainda: o preço nasce igual ao custo da nota.
         custo: l.custoUnitario,
         codigosIdentificacao: l.codigosIdentificacao,
         icmsPercentual: l.icmsPercentual,
@@ -187,21 +151,13 @@ export default function PaginaNota() {
     )
   }
 
-  /**
-   * Marca ou desmarca de uma vez todas as linhas com custo a partir de `limite`.
-   *
-   * Compara contra o custo, não o preço de venda: a banda de imposto é sempre
-   * decidida pelo custo da peça, e o preço muda conforme imposto/margem são
-   * digitados — usar `preco` faria o corte mudar de sentido dependendo da
-   * ordem em que os campos desta tela são preenchidos.
-   */
   function aplicarLimiar() {
     const limite = Number(limiarPreco.replace(',', '.'))
     if (!Number.isFinite(limite) || limite <= 0) return
     setLinhas((ls) => ls.map((l) => ({ ...l, selecionada: l.custo >= limite })))
   }
 
-  /** Avança para a próxima nota da fila, ou volta ao estoque se esta era a última. */
+  // Avança para a próxima nota da fila, ou volta ao estoque se esta era a última. 
   function avancar() {
     const proximo = indice + 1
     if (proximo < fila.length) {
@@ -237,14 +193,6 @@ export default function PaginaNota() {
     setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...mudancas } : l)))
   }
 
-  /**
-   * Muda o total de peças de uma linha de um tamanho só.
-   *
-   * Linha com vários tamanhos não passa por aqui: o campo fica travado na tela,
-   * porque "3 peças" não diz de qual tamanho saiu a que falta. Quando a nota
-   * vier errada num tamanho específico, o caminho é lançar e ajustar o saldo
-   * daquela peça em /estoque.
-   */
   function atualizarQuantidade(chave: string, quantidade: number) {
     setLinhas((ls) =>
       ls.map((l) => {
@@ -272,9 +220,6 @@ export default function PaginaNota() {
     setLinhas((ls) =>
       ls.map((l) => {
         const impostoNum = impostoDaLinha(l.icmsPercentual, textoImposto)
-        // Linha sem imposto resolvido fica com o custo cru em vez de um preço
-        // calculado pela metade: `confirmar()` barra a nota antes de gravar,
-        // e um preço com imposto faltando pareceria pronto.
         if (semMargem || impostoNum === null) return { ...l, preco: l.custo }
 
         return { ...l, preco: calcularPrecoVenda(custoComImposto(l.custo, impostoNum), margemNum) }
@@ -334,9 +279,6 @@ export default function PaginaNota() {
       return
     }
 
-    // O imposto de cada linha é resolvido aqui, antes de qualquer escrita, e
-    // vai junto com ela até a gravação: sem isso a linha sem ICMS entraria com
-    // custo sem antecipação, que é um número errado de aparência normal.
     const comImposto: (LinhaEditavel & { imposto: number })[] = []
     for (const l of selecionadas) {
       const imposto = impostoDaLinha(l.icmsPercentual, impostoManual)
@@ -387,11 +329,6 @@ export default function PaginaNota() {
 
     const r = await importarNota(
       marcaId,
-      // Uma linha da tela vira uma peça de estoque POR TAMANHO: `itens_estoque`
-      // é único em marca+tipo+tamanho+preço, e cada tamanho leva só os EANs
-      // dele — senão o leitor acharia a peça errada na venda. Cada peça leva
-      // seu próprio carimbo (`chaveDaPeca`), que é o que a importação parcial
-      // consulta numa segunda leitura do mesmo arquivo.
       linhasResolvidas.flatMap((l) =>
         l.tamanhos.map((t) => ({
           tipoId: l.tipoId,
@@ -401,8 +338,6 @@ export default function PaginaNota() {
           // sido editada à mão sem passar pelo onBlur (ex.: setinha do campo
           // numérico mexendo em centavos, um clique por fora do teclado).
           preco: arredondarPreco(l.preco),
-          // O custo gravado é o real: o da nota mais o imposto pago por fora.
-          // É esse número que faz o relatório de lucro dizer a verdade.
           custo: l.custo ? custoComImposto(l.custo, l.imposto) : null,
           origem: t.origens.join(' | '),
           modelo: l.modelo,

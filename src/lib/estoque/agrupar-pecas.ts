@@ -17,20 +17,13 @@ export type LinhaAgrupavel = {
   tamanho: string | null
   preco: number
   saldo: number
-  /**
-   * Ausente no catálogo offline, que não sincroniza código de identificação.
-   * É ausência de dado de verdade — a venda não mostra código —, não uma
-   * leitura que falhou.
-   */
   codigos?: string[]
 }
 
-/** Uma peça da arara: a linha de estoque sem a dimensão tamanho. */
 export type Peca<T extends LinhaAgrupavel = LinhaEstoque> = {
   chave: string
   marca: string
   tipo: string
-  /** Só quando todos os tamanhos concordam — ver agruparEmPecas. */
   modelo: string | null
   preco: number
   saldo: number
@@ -38,20 +31,11 @@ export type Peca<T extends LinhaAgrupavel = LinhaEstoque> = {
   codigos: string[]
 }
 
-/**
- * Agrupa as linhas de estoque em peças: `marca + tipo + preço`.
- *
- * Cor e modelo NÃO separam peça — quatro Walkshorts de cores diferentes ao
- * mesmo preço são uma peça com quatro tamanhos. Como uma peça pode então
- * conter modelos diferentes, o nome do modelo só aparece quando todos os
- * tamanhos trazem o mesmo: nomear a peça com um dos modelos seria mentira.
- */
+
 export function agruparEmPecas<T extends LinhaAgrupavel>(itens: T[]): Peca<T>[] {
   const mapa = new Map<string, Peca<T>>()
 
   for (const item of itens) {
-    // Pelo NOME da marca, e não pelo id: `marcas_nome_norm_uidx` garante que
-    // o nome é único, e o catálogo offline da venda não carrega o id.
     const chave = `${item.marca}|${item.tipo}|${item.preco}`
     const peca = mapa.get(chave)
 

@@ -18,7 +18,7 @@ import {
 import type { Marca, TipoPeca } from '@/actions/catalogo'
 import { invalidarEstoque } from '@/lib/cache/invalidar'
 
-/** Tela da peça: sizes, saldo em bloco, cadastro em bloco, códigos e exclusão. */
+
 export function TelaPeca({
   peca,
   marcas,
@@ -40,7 +40,7 @@ export function TelaPeca({
   onMarcaCriada: () => void
   onTipoCriado: () => void
 }) {
-  // ===== bloco 1: saldo por tamanho, salvo em bloco =====
+
   const [saldos, setSaldos] = useState<Record<string, number>>(
     () => Object.fromEntries(peca.itens.map((i) => [i.id, i.saldo])),
   )
@@ -69,7 +69,6 @@ export function TelaPeca({
     salvarSaldos()
   }
 
-  // ===== bloco 2: corrigir cadastro da peça inteira =====
   const [marcaTexto, setMarcaTexto] = useState(peca.marca)
   const [tipoTexto, setTipoTexto] = useState(peca.tipo)
   const [preco, setPreco] = useState(peca.preco.toFixed(2))
@@ -156,7 +155,6 @@ export function TelaPeca({
     onSalvo()
   }
 
-  // ===== bloco 3: excluir a peça inteira =====
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
   const [erroExclusao, setErroExclusao] = useState<string | null>(null)

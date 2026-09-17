@@ -48,14 +48,8 @@ type Passo =
   | { nome: 'bipando' }
   | { nome: 'confirmarBipe'; linha: LinhaCatalogo }
 
-// So a ordem em que aparecem no balcao — o rotulo de cada forma vive em
-// lib/pagamentos, junto do tipo, para a tela e o historico nunca divergirem.
 const FORMAS: FormaPagamento[] = ['avista', 'cartao', 'fiado']
 
-/**
- * Para onde o voltar do celular leva, a partir de cada passo. Ausente na tabela
- * = passo raiz: o navegador volta de verdade e sai da tela.
- */
 const VOLTA_PARA: Partial<Record<Passo['nome'], Passo['nome']>> = {
   peca: 'marca',
   carrinho: 'marca',
@@ -68,7 +62,6 @@ const VOLTA_PARA: Partial<Record<Passo['nome'], Passo['nome']>> = {
   confirmarBipe: 'marca',
 }
 
-/** Os valores distintos de um campo, em ordem alfabética de gente (pt-BR). */
 function nomesUnicos<T>(itens: T[], obter: (item: T) => string): string[] {
   return [...new Set(itens.map(obter))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
 }
@@ -78,7 +71,6 @@ export function TelaVender() {
   const [clientes, setClientes] = useState<ClienteLocal[]>([])
   const [carregando, setCarregando] = useState(true)
   const [passo, setPasso] = useState<Passo>({ nome: 'marca' })
-  // Peça aberta na lista de venda: os botões de tamanho aparecem dentro dela.
   const [pecaAberta, setPecaAberta] = useState<string | null>(null)
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([])
   const [descontoReais, setDescontoReais] = useState(0)

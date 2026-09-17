@@ -29,8 +29,6 @@ export async function GET(request: NextRequest) {
 
   return new NextResponse(`﻿${csv}`, {
     headers: {
-      // O BOM faz o Excel em pt-BR abrir o acento certo em vez de mostrar
-      // "CAMISETA BÃSICA".
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="vitrine-${tabela}-${dataNaLoja()}.csv"`,
     },

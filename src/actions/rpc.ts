@@ -5,17 +5,10 @@ import { criarClienteServidor } from '@/lib/supabase/server'
 // miolo compartilhado das actions que expõem. Um arquivo 'use server' também
 // não poderia exportar as constantes de rota abaixo.
 
-/** Telas que qualquer mexida em peça/saldo desatualiza. */
 export const TELAS_ESTOQUE = ['/estoque', '/']
-
-/**
- * Traduz uma falha específica do Postgres para a frase que a loja entende.
- * O par é [trecho da mensagem do banco, texto mostrado na tela].
- */
-export type Traducao = [trecho: string, texto: string]
+export type Traducao = [trecho: string, texto: string] //Traduz uma falha específica do Postgres para a frase que a loja entende.
 
 type Opcoes = {
-  /** Mensagem mostrada quando nada mais específico casa. */
   erro: string
   revalidar?: string[]
   traducoes?: Traducao[]
@@ -48,7 +41,7 @@ export async function executarRpcComDados<T>(
   return { dados: data as T }
 }
 
-/** Igual, para as RPCs cujo retorno não interessa a quem chama. */
+// Igual, para as RPCs cujo retorno não interessa a quem chama. 
 export async function executarRpc(
   rotulo: string,
   nome: string,

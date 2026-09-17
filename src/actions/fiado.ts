@@ -6,7 +6,6 @@ import { descreverItemVendido, type ItemVendidoBruto } from '@/lib/venda/item-ve
 import { executarRpc } from './rpc'
 import { rotuloDaForma, type FormaPagamento } from '@/lib/pagamentos'
 
-/** Uma divida nao se paga com outra divida: 'fiado' fica de fora de proposito. */
 export type FormaRecebimento = Exclude<FormaPagamento, 'fiado'>
 
 export type Devedor = {

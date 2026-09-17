@@ -3,11 +3,6 @@
 import { useState } from 'react'
 import { normalizar } from '@/lib/texto'
 
-/**
- * Input de texto livre que abre um dropdown com as opções já cadastradas.
- * Nunca restringe a valores existentes — digitar algo novo continua criando
- * marca/tipo, o dropdown só ajuda a achar e reaproveitar o que já existe.
- */
 export function CampoComSugestoes({
   label,
   value,

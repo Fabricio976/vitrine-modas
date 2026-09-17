@@ -28,13 +28,6 @@ async function listarCatalogo(
   return data ?? []
 }
 
-/**
- * Insere no catálogo, tratando a corrida com quem inseriu o mesmo nome antes.
- *
- * 23505 = unique_violation no índice sobre `normalizar(nome)`: já existe o
- * mesmo nome com outra grafia de caixa ou acento. Devolver o registro que já
- * está lá é o certo — é exatamente o que impede o cadastro de rachar em dois.
- */
 async function inserirNoCatalogo(
   tabela: TabelaCatalogo,
   rotulo: string,
@@ -75,9 +68,8 @@ export async function listarTipos(): Promise<TipoPeca[]> {
 /**
  * Cria uma marca, mas antes procura uma quase idêntica que já exista.
  *
- * Quando `confirmado` é falso e há um parecido, nada é gravado e a sugestão
+ * Quando `confirmado` e há um parecido, nada é gravado e a sugestão
  * volta para a tela perguntar se o usuário quer mesmo criar a nova marca.
- * Se `confirmado`, a marca é criada mesmo que haja uma parecida.
  */
 export async function criarMarca(
   nome: string,
@@ -131,10 +123,8 @@ export async function acharOuCriarTipo(nome: string): Promise<{ tipo?: TipoPeca;
   return erro ? { erro } : { tipo: registro }
 }
 
-/**
- * Junta uma marca duplicada na sobrevivente: todo o estoque muda de dono e a
- * origem deixa de existir. Definitivo (não tem desfazer)
- */
+
+//Junta uma marca duplicada na correta
 export async function fundirMarcas(origemId: string, destinoId: string): Promise<{ erro?: string }> {
   if (origemId === destinoId) return { erro: 'Escolha duas marcas diferentes.' }
 

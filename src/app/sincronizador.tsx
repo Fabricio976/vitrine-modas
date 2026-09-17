@@ -32,10 +32,6 @@ export function SincronizadorOffline() {
 
     async function rodar() {
       if (!vivo) return
-      // Sem sessão ainda (ex.: parado em /login), toda chamada abaixo falha
-      // por RLS — é ruído, não erro real. Sem sessão local, o portão resolve
-      // sem ir na rede, então isso não atrasa o ciclo normal já logado; e o
-      // intervalo de 30s tenta de novo sozinho assim que a sessão aparecer.
       const veredito = await aguardarSessao()
       if (!vivo || veredito.estado !== 'liberado') return
       const restantes = await sincronizarFila()
@@ -46,7 +42,6 @@ export function SincronizadorOffline() {
       // bipou errado e precisa de olhar humano, nao um contador que zera
       // sozinho no proximo sync.
       if (divergentes > 0) setVinculosDivergentes((atual) => atual + divergentes)
-      // atualizarRetrato ja se protege sozinha: nao faz nada com fila pendente.
       await atualizarRetrato()
     }
 

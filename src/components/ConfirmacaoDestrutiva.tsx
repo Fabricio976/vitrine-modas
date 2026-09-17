@@ -23,7 +23,6 @@ export function ConfirmacaoDestrutiva({
   emAndamento?: boolean
   aoConfirmar: () => void
   aoCancelar: () => void
-  /** Entra entre o texto e os botões — é onde a falha da própria confirmação aparece. */
   rodape?: ReactNode
   children: ReactNode
 }) {

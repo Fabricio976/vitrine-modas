@@ -9,18 +9,10 @@ type Props = {
   onFechar: () => void
 }
 
-/**
- * O decodificador nao depende do modelo do aparelho — o WebAssembly viaja com
- * o app. O que depende do modelo e a OTICA: camera basica foca mal de perto e a etiqueta sai borrada.
- *
- */
 const RESTRICOES_CAMERA: MediaTrackConstraints = {
   facingMode: 'environment',
   width: { ideal: 1280 },
   height: { ideal: 720 },
-  // focusMode nao esta no tipo padrao do TS e o suporte varia por navegador;
-  // como e `ideal` por natureza (constraint desconhecida e ignorada), o cast
-  // e seguro e o pior caso e o foco automatico de sempre.
   ...({ focusMode: 'continuous' } as MediaTrackConstraints),
 }
 

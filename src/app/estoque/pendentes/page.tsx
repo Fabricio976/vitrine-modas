@@ -14,9 +14,6 @@ import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { plural } from '@/lib/plural'
 
-// Os três botões da grade são `all: unset` com o mesmo estado visual de
-// desabilitado — o objeto sair daqui evita que um deles fique com outra
-// opacidade quando o teto de peças é atingido.
 function botaoNu(desabilitado: boolean, extra: React.CSSProperties): React.CSSProperties {
   return {
     all: 'unset',

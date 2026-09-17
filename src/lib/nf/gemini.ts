@@ -100,8 +100,6 @@ export async function extrairComGemini(
       codigoProduto: i.codigoProduto ? String(i.codigoProduto) : null,
       ncm: i.ncm ? String(i.ncm) : null,
       codigoBarras: null,
-      // A IA le a representacao impressa; percentual de imposto nao entra no
-      // schema de extracao de proposito, porque errar aqui vira custo errado.
       icmsPercentual: null,
     })).filter((i: ItemNota) => i.descricao && i.quantidade > 0),
   }

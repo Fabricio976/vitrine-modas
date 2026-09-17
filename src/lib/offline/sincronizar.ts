@@ -1,10 +1,4 @@
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
-// A venda passa a ser gravada pelo NAVEGADOR, nao por Server Action. Server
-// Action e um POST ao servidor: offline ela so falha. A RPC ja e
-// `security invoker` com grant para `authenticated`, entao o navegador chama
-// direto com o token do funcionario e a RLS continua valendo — nenhuma
-// permissao nova foi aberta no banco.
-
 import { criarClienteBrowser } from '@/lib/supabase/client'
 import { gerarId } from '@/lib/id'
 import { validarRateio, type Pagamento } from '@/lib/pagamentos'
@@ -103,7 +97,6 @@ export async function aprenderVinculo(codigo: string, itemId: string): Promise<v
   await sincronizarVinculos()
 }
 
-/** Sobe os vínculos pendentes. Devolve quantos ficaram divergentes. */
 export async function sincronizarVinculos(): Promise<number> {
   const supabase = criarClienteBrowser()
   let divergentes = 0
@@ -122,15 +115,8 @@ export async function sincronizarVinculos(): Promise<number> {
 
     if (desfecho.aviso === 'divergente') {
       divergentes++
-      // O vinculo da nota venceu e apontava para OUTRA peca: alguem bipou
-      // errado. Sumir com isso em silencio esconderia o engano.
       console.warn(`vínculo divergente descartado: ${v.codigo}`)
 
-      // O espelho local tambem esta errado — ainda aponta para a peca que a
-      // pessoa escolheu. Trazer o valor oficial; nao conseguindo, apagar. Um
-      // vinculo local sabidamente errado e pior que nenhum: a proxima bipada
-      // mostraria a peca errada com cara de certeza, e o retrato seguinte
-      // repoe o valor certo de qualquer forma.
       const { data: oficial } = await supabase
         .from('codigos_barras').select('item_id').eq('codigo', v.codigo).maybeSingle()
 

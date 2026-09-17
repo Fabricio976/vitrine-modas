@@ -22,8 +22,7 @@ export function interpretarDescricao(
   // cor como dimensão de estoque), o modelo é guardado só para exibição.
   const ultima = palavras[palavras.length - 1]
   const tamanho = ehTamanho(ultima) ? ultima : null
-
-  // Alias de duas palavras primeiro ("BOARD OCEAN" tem que ganhar de "BOARD").
+  
   const duasPalavras = palavras.slice(0, 2).join(' ')
   const umaPalavra = palavras[0]
 

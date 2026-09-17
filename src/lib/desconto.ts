@@ -1,13 +1,5 @@
-// Os dois campos de desconto da tela do carrinho sao espelho um do outro:
-// preencheu reais, a porcentagem aparece; preencheu porcentagem, os reais
-// aparecem. Ambos saem arredondados ao centavo / centesimo para o valor
-// exibido ser exatamente o valor gravado.
-
 import { emCentavos } from '@/lib/pagamentos'
 
-// `semTeto` existe pro acrescimo de juros do cartao: desconto nunca passa de
-// 100% do subtotal, mas juros de parcelamento podem passar (ex.: 119,98 vira
-// 205, mais de 70% de acrescimo).
 export function reaisDePercentual(subtotal: number, percentual: number, semTeto = false): number {
   const base = emCentavos(subtotal)
   if (base <= 0 || percentual <= 0) return 0
@@ -67,14 +59,6 @@ function somarPrecos(unidades: { precoCentavos: number }[]): number {
   return unidades.reduce((acc, u) => acc + u.precoCentavos, 0)
 }
 
-/**
- * Expande, rateia e reagrupa — o esqueleto comum do desconto e do acréscimo.
- *
- * `quanto` decide o total a ratear a partir do subtotal (só o desconto tem
- * teto); `aplicar` decide o que a fatia faz com a unidade (desconto vira campo
- * próprio, acréscimo vira preço). Unidades do mesmo item que terminam com o
- * mesmo par preço/desconto voltam a ser uma linha só de `venda_itens`.
- */
 function distribuir(
   itens: ItemParaDesconto[],
   quanto: (subtotalCentavos: number) => number,
@@ -105,18 +89,6 @@ function distribuir(
   return [...grupos.values()]
 }
 
-// O desconto do carrinho e um valor unico, mas a RPC registra um
-// `desconto_unitario` por linha de venda_itens (que ela multiplica pela
-// quantidade da linha). Rateio ingenuo (desconto / total de pecas) nao fecha:
-// o resto da divisao pode fazer a soma nao bater com o desconto pedido, e uma
-// peca barata pode acabar com desconto maior que o proprio preco.
-//
-// A solucao e ratear centavo a centavo por PECA (nao por linha): cada peca
-// individual recebe uma fatia proporcional ao seu proprio preco, com o
-// metodo do maior resto para os centavos que sobram da divisao. Isso garante
-// fechamento exato e nunca deixa uma peca com desconto acima do seu preco.
-// Pecas do mesmo item que acabam com o mesmo desconto voltam a se agrupar
-// numa unica linha.
 export function distribuirDesconto(itens: ItemParaDesconto[], descontoReais: number): ItemComDesconto[] {
   return distribuir(
     itens,
@@ -125,11 +97,6 @@ export function distribuirDesconto(itens: ItemParaDesconto[], descontoReais: num
   )
 }
 
-// Os juros do parcelamento no cartao sao repassados pro preco: a maquina
-// mostra um valor final maior, e e esse valor final que precisa fechar com o
-// pagamento (o RPC recalcula o total a partir do preco_unitario de cada
-// linha). Por isso o acrescimo vira preco, nao um campo separado — ao
-// contrario do desconto, nao existe "acrescimo_unitario" na venda_itens.
 export function distribuirAcrescimo(itens: ItemParaDesconto[], acrescimoReais: number): ItemComDesconto[] {
   return distribuir(
     itens,

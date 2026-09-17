@@ -5,14 +5,16 @@ export const TAMANHOS_LETRA = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'UNICO'] 
 const NUMERICO_MIN = 12 // tamanhos infantis comecam aqui
 const NUMERICO_MAX = 60 // nada em vestuario passa disso
 
-// Short, sunga e bermuda vêm com numeração (38/40/42); todo o resto do
-// catálogo usa a grade de letras. Lista fixa por ora — sem chamada a IA para
-// casos ambíguos.
-const TIPOS_TAMANHO_LIVRE = ['SHORT', 'SUNGA', 'BERMUDA']
+// Sunga e bermuda vêm com numeração (38/40/42); todo o resto do catálogo usa
+// a grade de letras. Lista fixa por ora — sem chamada a IA para casos
+// ambíguos.
+const TIPOS_TAMANHO_LIVRE = ['SUNGA', 'BERMUDA']
 
-/** Tipo de peça cujo tamanho deve continuar sendo digitado livre (numeração), em vez do select de letras. */
+// Tipo de peça que tambem o tamanho deve continuar sendo digitado livre (numeração), em vez do select de letras.
 export function tipoUsaTamanhoLivre(nomeTipo: string): boolean {
-  return TIPOS_TAMANHO_LIVRE.includes(normalizar(nomeTipo))
+  const t = normalizar(nomeTipo)
+  // "short" no nome (short, boardshort, workshort, shorts...) também usa numeração.
+  return t.includes('SHORT') || TIPOS_TAMANHO_LIVRE.includes(t)
 }
 
 // Boné é tamanho único de verdade — nunca teve P/M/G para vestir. Perguntar
@@ -37,7 +39,6 @@ export function ehTamanho(txt: string): boolean {
   return false
 }
 
-/** Comparador pronto pra usar em `.sort()` de qualquer lista com um campo de tamanho. */
 export function compararTamanhos(a: string | null, b: string | null): number {
   return peso(a) - peso(b)
 }

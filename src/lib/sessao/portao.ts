@@ -1,8 +1,6 @@
 import { criarClienteBrowser } from '@/lib/supabase/client'
 
 /**
- * Veredito sobre a sessão no momento em que o app abre.
- *
  * 'sem-sessao' carrega o motivo porque o /login só pode mostrar "Sua sessão
  * expirou" quando havia sessão de verdade (motivo 'expirou') — para quem
  * nunca entrou neste aparelho (motivo 'ausente') aquele aviso seria mentira.
@@ -18,7 +16,6 @@ export type Veredito =
   | { estado: 'sem-sessao'; motivo: 'expirou' | 'ausente' }
   | { estado: 'indefinido'; motivo: 'rede' | 'inesperado'; erro: unknown }
 
-/** Só o pedaço do cliente Supabase que o portão usa — o resto não interessa e atrapalharia o teste. */
 export type LeitorSessao = {
   getSession(): Promise<{ data: { session: unknown | null }; error: unknown }>
 }
@@ -49,9 +46,6 @@ export async function verificar(leitor: LeitorSessao): Promise<Veredito> {
   // access token ainda está dentro da validade real — a tolerância é do
   // próprio auth-js. Sessão presente é sessão utilizável.
   if (data.session) return { estado: 'liberado' }
-
-  // Sem sessão e sem erro: nunca houve login neste aparelho. Verificação
-  // local e conclusiva, não depende de rede.
   if (!error) return { estado: 'sem-sessao', motivo: 'ausente' }
 
   const classe = classificarErroSessao(error)
@@ -90,15 +84,6 @@ export function criarPortao(leitor: LeitorSessao, timeoutMs = TIMEOUT_PADRAO_MS)
 
     try {
       const veredito = await Promise.race([verificar(leitor), porTempo])
-      // Só 'liberado' é terminal de verdade. 'sem-sessao' PODE virar
-      // 'liberado' sem reload de página inteira — o login roda numa Server
-      // Action que termina em redirect('/'), que o Next App Router faz como
-      // navegação client-side, sem recarregar o módulo JS. Cachear
-      // 'sem-sessao' aqui prendia esse veredito velho pro resto da aba: quem
-      // logava via /login continuava vendo "sem sessão" nas telas com SWR
-      // até dar F5 na mão. Guardar sessão nula não custa rede (é leitura
-      // local), então não tem motivo pra cachear — só 'indefinido' também
-      // fica de fora, pelo motivo já documentado abaixo.
       if (veredito.estado === 'liberado') terminal = veredito
       return veredito
     } finally {

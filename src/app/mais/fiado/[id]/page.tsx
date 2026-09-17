@@ -46,10 +46,6 @@ export default function PaginaClienteFiado() {
     setRecebendo(false)
     setValor('')
     invalidarFiado()
-    // Desde 2026-09-14 receber fiado é o que transforma aquela venda em
-    // receita, então isto mexe no "Vendido no mês" e no painel — não só no
-    // saldo do cliente. Sem esta linha o dinheiro entra e a tela do dia
-    // continua mostrando o valor velho até o cache expirar sozinho.
     invalidarVendas()
   }
 

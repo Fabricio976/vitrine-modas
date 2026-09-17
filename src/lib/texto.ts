@@ -1,4 +1,3 @@
-/** Maiúscula, sem acento, espaços colapsados. Espelha public.normalizar() no SQL. */
 export function normalizar(txt: string): string {
   return txt
     .normalize('NFD')
@@ -8,7 +7,6 @@ export function normalizar(txt: string): string {
     .toUpperCase()
 }
 
-/** Primeira letra maiúscula, resto intacto — para saída de `toLocaleDateString` e nome próprio. */
 export function capitalizar(txt: string): string {
   return txt.charAt(0).toUpperCase() + txt.slice(1)
 }
@@ -33,14 +31,6 @@ export function distancia(a: string, b: string): number {
   return anterior[y.length]
 }
 
-/**
- * Devolve o candidato existente que a entrada provavelmente queria ser, ou null.
- *
- * Deliberadamente conservador: entrada exata devolve null (não há o que
- * corrigir), e a tolerância cresce com o tamanho — uma edição para nomes
- * curtos, duas para longos. Sugestão errada irrita; sugestão perdida custa
- * apenas uma duplicata, que a ação de fusão ainda resolve.
- */
 export function sugerirParecido<T>(
   entrada: string,
   candidatos: T[],

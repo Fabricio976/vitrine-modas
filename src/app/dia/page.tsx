@@ -35,9 +35,7 @@ function rotuloDia(dia: string, hoje: string): string {
 }
 
 /**
- * A lista do dia mistura duas coisas desde 2026-09-14: venda e fiado recebido.
- *
- * As duas entram no total do mês pelo mesmo motivo — dinheiro que entrou — só
+ * A lista do dia entram no total do mês pelo mesmo motivo — dinheiro que entrou — só
  * que por caminhos diferentes: a venda pelo que foi pago na hora, o
  * recebimento pelo que estava em aberto. Sem a segunda na lista, um dia em que
  * só chegou fiado apareceria vazio e os dias não somariam o total do mês.
@@ -46,11 +44,8 @@ type LinhaDoDia =
   | { tipo: 'venda'; hora: string; venda: VendaDoMes }
   | { tipo: 'recebimento'; hora: string; recebimento: RecebimentoFiado }
 
-/** Quanto esta linha soma no total do dia. */
 function valorContabilizado(linha: LinhaDoDia): number {
   if (linha.tipo === 'recebimento') return linha.recebimento.valor
-  // Estornada não conta, e a parte fiado ainda não é receita — ela entra no
-  // dia em que o cliente pagar.
   if (linha.venda.status !== 'concluida') return 0
   return linha.venda.total - linha.venda.fiado
 }
@@ -128,8 +123,6 @@ export default function PaginaDia() {
     for (const v of vendas) empilhar(v.dia, { tipo: 'venda', hora: v.hora, venda: v })
     for (const r of recebimentos) empilhar(r.dia, { tipo: 'recebimento', hora: r.hora, recebimento: r })
 
-    // As duas consultas já vêm ordenadas, mas intercalá-las desfaz a ordem —
-    // por isso a ordenação explícita aqui, e não confiança no order do select.
     for (const lista of porDia.values()) lista.sort((a, b) => b.hora.localeCompare(a.hora))
     return [...porDia.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   }, [vendas, recebimentos])

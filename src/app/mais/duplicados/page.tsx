@@ -22,7 +22,6 @@ export default function PaginaDuplicados() {
     useSWR(chaves.catalogoTipos(), listarTipos)
 
   const carregando = carregandoMarcas || carregandoTipos
-  // Mesmo encadeamento que /estoque usa (page.tsx:37): o primeiro erro ganha.
   const erroCarregamento = erroMarcas ?? erroTipos
 
   async function recarregar() {
