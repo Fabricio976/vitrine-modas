@@ -46,7 +46,6 @@ type Passo =
   | { nome: 'confirmado'; total: number; formas: string[] }
   | { nome: 'pecaAvulsa' }
   | { nome: 'bipando' }
-  | { nome: 'confirmarBipe'; linha: LinhaCatalogo }
 
 const FORMAS: FormaPagamento[] = ['avista', 'cartao', 'fiado']
 
@@ -59,7 +58,6 @@ const VOLTA_PARA: Partial<Record<Passo['nome'], Passo['nome']>> = {
   escolherCliente: 'pagamento',
   pecaAvulsa: 'marca',
   bipando: 'marca',
-  confirmarBipe: 'marca',
 }
 
 function nomesUnicos<T>(itens: T[], obter: (item: T) => string): string[] {
@@ -160,10 +158,12 @@ export function TelaVender() {
     const linha = await resolverCodigo(codigo)
 
     if (linha) {
-      // Nunca soma direto: a peca aparece e a pessoa confirma. E isso que faz
-      // um vinculo errado aparecer na proxima bipada em vez de sumir na venda.
-      setCodigoPendente(null)
-      setPasso({ nome: 'confirmarBipe', linha })
+      // Codigo ja vinculado entra direto no carrinho: a conferencia acontece na
+      // propria lista, onde a peca aparece com nome, tamanho e preco antes de
+      // fechar a venda. O `null` descarta um codigo pendente de uma bipada
+      // anterior — esta peca veio de um vinculo que ja existe, nao ha o que
+      // aprender com ela.
+      adicionarAoCarrinho(linha, null)
       return
     }
 
@@ -173,13 +173,13 @@ export function TelaVender() {
     setPasso({ nome: 'marca' })
   }
 
-  function adicionarAoCarrinho(linha: LinhaCatalogo) {
-    if (codigoPendente) {
+  function adicionarAoCarrinho(linha: LinhaCatalogo, codigoParaVincular: string | null = codigoPendente) {
+    if (codigoParaVincular) {
       // Efeito, nao passo: confirmar a peca confirma a venda E ensina o codigo,
       // no mesmo toque. Quem esta no balcao nao é perguntado nada.
-      void aprenderVinculo(codigoPendente, linha.id)
-      setCodigoPendente(null)
+      void aprenderVinculo(codigoParaVincular, linha.id)
     }
+    setCodigoPendente(null)
 
     setCarrinho((atual) => {
       const existente = atual.find((i) => i.itemId === linha.id)
@@ -335,33 +335,6 @@ export function TelaVender() {
   // ===================== leitor de código de barras =====================
   if (passo.nome === 'bipando') {
     return <LeitorCodigo onLido={aoLerCodigo} onFechar={() => setPasso({ nome: 'marca' })} />
-  }
-
-  if (passo.nome === 'confirmarBipe') {
-    const { linha } = passo
-    return (
-      <div className="tela-app">
-        <Topo titulo="É esta peça?" aoVoltar={() => setPasso({ nome: 'bipando' })} />
-        <div className="corpo justify-center">
-          <div className="miolo-vazio">
-            <div className="destaque flex items-center justify-center gap-1.5 flex-wrap">
-              <span>{linha.marca} · {linha.tipo}{linha.modelo ? ` ${linha.modelo}` : ''}</span>
-              {linha.tamanho && <span className="badge-tamanho">{linha.tamanho}</span>}
-            </div>
-            <div>R$ {formatarReal(linha.preco)} · {linha.saldo} em estoque</div>
-          </div>
-          <button className="botao" onClick={() => adicionarAoCarrinho(linha)}>
-            Sim, adicionar
-          </button>
-          <button className="botao vazado" onClick={() => setPasso({ nome: 'bipando' })}>
-            Não, bipar de novo
-          </button>
-          <button className="voltar self-center" onClick={() => setPasso({ nome: 'marca' })}>
-            Buscar na lista
-          </button>
-        </div>
-      </div>
-    )
   }
 
   // ===================== B1 — marca =====================
