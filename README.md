@@ -30,6 +30,32 @@ npm run dev
 
 O dev server sobe com HTTPS experimental (`--experimental-https`, necessário para a leitura de código de barras pela câmera). Abra `https://localhost:3000`.
 
+### Banco local (Docker)
+
+O `.env.local` aponta para o Supabase de **produção**. Para mexer na UI sem tocar
+nos dados da loja, suba a stack local com `npm run db:local` e passe as
+variáveis inline (elas têm precedência sobre o `.env.local`):
+
+```bash
+npm run db:local          # primeira vez: npm run db:local:migrate depois
+NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321" \
+NEXT_PUBLIC_SUPABASE_ANON_KEY="<anon key das chaves demo do docker-compose.yml>" \
+npm run dev
+```
+
+A stack é descrita em `docker-compose.yml` e sobe só o que o app usa — Postgres
+(`:54322`), Auth, PostgREST, um gateway nginx (`:54321`) e o Studio (`:54323`).
+Todos os serviços são `restart: "no"`, então **nada sobe junto com o Docker
+Desktop**: ligue com `npm run db:local` (ou o botão de play do grupo
+`vitrine-modas`) e desligue com `npm run db:local:stop`.
+
+O Studio e o pg-meta respondem por ~400 MB dos ~530 MB da stack. Quando só
+precisar do app rodando, suba o essencial (~130 MB):
+
+```bash
+docker compose up -d db auth rest gateway
+```
+
 ### Scripts
 
 | Script | Descrição |
@@ -41,6 +67,10 @@ O dev server sobe com HTTPS experimental (`--experimental-https`, necessário pa
 | `npm run test:db` | testes de integração contra o banco (usa `.env.local`) |
 | `npm run db:link` | vincula o projeto Supabase local |
 | `npm run db:push` | aplica migrações pendentes no Supabase |
+| `npm run db:local` | sobe o Supabase local (Docker) |
+| `npm run db:local:stop` | para o Supabase local, preservando os dados |
+| `npm run db:local:migrate` | aplica as migrações no banco local |
+| `npm run db:local:reset` | apaga o banco local e recria do zero |
 | `npm run deploy` | build e deploy em produção (Netlify) |
 
 ## Stack
