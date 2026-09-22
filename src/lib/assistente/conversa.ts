@@ -2,17 +2,17 @@ import {
   FinishReason, GoogleGenAI,
   type Content, type FunctionCall, type GenerateContentResponse,
 } from '@google/genai'
-import { FERRAMENTAS, ehEscrita } from './ferramentas'
-import { executarLeitura } from './leitura'
-import type { FonteDeDados } from './fonte-dados'
+import { FERRAMENTAS, ehEscrita } from './ferramentas.ts'
+import { executarLeitura } from './leitura.ts'
+import type { FonteDeDados } from './fonte-dados.ts'
 import {
   montarPropostaCustoEstimado, montarPropostaDesfazer, montarPropostaDistribuicao,
   montarPropostaEdicao, montarPropostaEntrada, montarPropostaExclusao,
   montarPropostaFusao, montarPropostaSaldo,
-} from './proposta'
-import type { Mensagem, Proposta } from './tipos'
-import { classificarFalha, ehIndisponibilidade, NenhumModeloRespondeu } from './falhas'
-import { MODELOS_GEMINI } from '@/lib/ia'
+} from './proposta.ts'
+import type { Mensagem, Proposta } from './tipos.ts'
+import { classificarFalha, ehIndisponibilidade, NenhumModeloRespondeu } from './falhas.ts'
+import { MODELOS_GEMINI } from '@/lib/ia.ts'
 
 /**
  * Teto de idas ao modelo por mensagem. Existe para o loop não rodar para
@@ -34,10 +34,23 @@ export const MAX_ITERACOES = 6
  * andamento: o modelo reserva é mais lento e precisa de mais idas de ferramenta
  * para a mesma pergunta — uma pergunta encadeada levou 27s e virou erro na tela.
  *
- * Vale por MODELO: com a fila de reserva, o pior caso é este tempo vezes o
- * número de modelos — um minuto até desistir, com dois modelos fora do ar.
+ * Passaram a ser dois números em 2026-09-22, quando a conversa saiu da função do
+ * Netlify (teto de 10s) para a Edge Function do Supabase (150s de wall clock).
+ * O que forçou a revisão foi a medição: naquele dia, "responda apenas: ok" — sem
+ * ferramenta nenhuma — levou 26,3s no modelo principal e 52,7s no reserva. Com
+ * 30s por modelo, TODA conversa virava "demorou demais" antes de começar.
+ *
+ * `ORCAMENTO_MS` é o teto da requisição inteira e existe para responder antes
+ * dos 150s em que o Supabase devolve 504 sozinho — aí a tela veria uma falha de
+ * transporte em vez da frase que explica o que houve.
+ *
+ * `TETO_PRIMEIRO_MS` preserva a razão do desenho antigo: sem ele, um primeiro
+ * modelo lento consome o orçamento todo e o reserva nunca é tentado. Com ele, o
+ * caso que importa continua barato — 503 volta na hora, e o reserva herda quase
+ * todo o tempo restante.
  */
-const TIMEOUT_MS = 30_000
+const ORCAMENTO_MS = 140_000
+const TETO_PRIMEIRO_MS = 90_000
 
 const INSTRUCAO = `Você é o assistente de estoque da loja Vitrine Modas. Fala português do
 Brasil, de forma curta e direta, como quem trabalha na loja.
@@ -222,10 +235,22 @@ export async function conversarComGemini(
   dados: FonteDeDados,
 ): Promise<{ resposta: string; propostas: Proposta[] }> {
   const falhas: { modelo: string; causa: string }[] = []
+  const fim = Date.now() + ORCAMENTO_MS
 
-  for (const modelo of MODELOS_GEMINI) {
+  for (const [posicao, modelo] of MODELOS_GEMINI.entries()) {
+    // O último da fila pode usar tudo que sobrou; os anteriores têm teto, senão
+    // um modelo lento come o orçamento e o reserva nunca chega a ser tentado.
+    const restante = fim - Date.now()
+    const ehUltimo = posicao === MODELOS_GEMINI.length - 1
+    const teto = ehUltimo ? restante : Math.min(restante, TETO_PRIMEIRO_MS)
+
+    if (teto <= 0) {
+      falhas.push({ modelo, causa: 'Sem tempo restante no orçamento da requisição.' })
+      continue
+    }
+
     try {
-      return await umaConversa(modelo, historico, texto, dados)
+      return await umaConversa(modelo, historico, texto, dados, teto)
     } catch (e) {
       const causa = e instanceof Error ? e.message : String(e)
       if (!ehIndisponibilidade(classificarFalha(causa))) throw e
@@ -250,6 +275,7 @@ async function umaConversa(
   historico: Mensagem[],
   texto: string,
   dados: FonteDeDados,
+  tetoMs: number,
 ): Promise<{ resposta: string; propostas: Proposta[] }> {
   const chave = process.env.GEMINI_API_KEY
   if (!chave) throw new Error('GEMINI_API_KEY não configurada.')
@@ -269,9 +295,9 @@ async function umaConversa(
   const contents = paraContents(historico, texto)
   const propostas: Proposta[] = []
 
-  // Por tentativa, não pela conversa toda: senão o primeiro modelo consome o
-  // tempo inteiro e o reserva nunca chega a ser tentado.
-  const relogio = AbortSignal.timeout(TIMEOUT_MS)
+  // A fatia que a fila reservou para esta tentativa. Vale pela conversa inteira
+  // neste modelo, incluindo todas as idas de ferramenta — não por chamada.
+  const relogio = AbortSignal.timeout(tetoMs)
 
   for (let volta = 0; volta < MAX_ITERACOES; volta++) {
     const resposta = await ai.models.generateContent({

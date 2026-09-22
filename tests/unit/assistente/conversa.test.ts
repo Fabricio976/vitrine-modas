@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const generateContent = vi.fn()
 vi.mock('@google/genai', () => ({
@@ -26,6 +26,10 @@ describe('conversarComGemini', () => {
     // falsa lançar, e o teste aponta o desvio em vez de passar por sorte.
     dados = fonteFalsa({ listarEstoque: vi.fn().mockResolvedValue([linha()]) })
     process.env.GEMINI_API_KEY = 'chave-de-teste'
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('executa a ferramenta de leitura e devolve a resposta final', async () => {
@@ -233,6 +237,43 @@ describe('conversarComGemini', () => {
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
     await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/nenhum modelo respondeu/i)
+  })
+
+  // O orçamento é da REQUISIÇÃO inteira (a Edge Function tem 150s antes de o
+  // Supabase devolver 504 sozinho), repartido entre os modelos da fila. Sem o
+  // teto do primeiro, um modelo lento engole tudo e o reserva — que existe
+  // justamente para salvar a conversa — nunca chega a ser tentado.
+  it('não tenta o reserva quando o primeiro já consumiu o orçamento', async () => {
+    let relogio = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => relogio)
+
+    generateContent.mockImplementationOnce(() => {
+      relogio = 141_000 // estourou o orçamento inteiro dentro da primeira tentativa
+      return Promise.reject(new Error('{"error":{"code":503}}'))
+    })
+
+    const { conversarComGemini } = await import('@/lib/assistente/conversa')
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/nenhum modelo respondeu/i)
+
+    expect(generateContent).toHaveBeenCalledTimes(1)
+  })
+
+  it('dá ao reserva o tempo que sobrou quando o primeiro falha na hora', async () => {
+    let relogio = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => relogio)
+
+    generateContent
+      .mockImplementationOnce(() => {
+        relogio = 900 // 503 imediato: quase nada do orçamento foi gasto
+        return Promise.reject(new Error('{"error":{"code":503}}'))
+      })
+      .mockResolvedValueOnce({ functionCalls: [], candidates: [], text: 'respondi no reserva' })
+
+    const { conversarComGemini } = await import('@/lib/assistente/conversa')
+    const r = await conversarComGemini([], 'x', dados)
+
+    expect(r.resposta).toBe('respondi no reserva')
+    expect(generateContent).toHaveBeenCalledTimes(2)
   })
 
   it('manda o histórico anterior junto', async () => {
