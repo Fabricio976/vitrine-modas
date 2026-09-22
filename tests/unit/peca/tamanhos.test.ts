@@ -31,10 +31,20 @@ describe('tipoUsaTamanhoLivre', () => {
     expect(tipoUsaTamanhoLivre('sunga')).toBe(true)
   })
 
+  // "short" em qualquer posição do nome conta, não só o tipo exato "Short":
+  // boardshort e workshort são short de praia e vêm na mesma numeração
+  // (38/40/42). Mudança deliberada do commit a699215, que tirou 'SHORT' da
+  // lista de nomes exatos e passou a procurar o pedaço dentro do nome.
+  it('reconhece short no meio do nome, não só o tipo exato', () => {
+    expect(tipoUsaTamanhoLivre('Boardshort')).toBe(true)
+    expect(tipoUsaTamanhoLivre('workshort')).toBe(true)
+    expect(tipoUsaTamanhoLivre('Shorts')).toBe(true)
+  })
+
   it('recusa qualquer outro tipo, que usa a grade de letras', () => {
     expect(tipoUsaTamanhoLivre('Camiseta')).toBe(false)
     expect(tipoUsaTamanhoLivre('Vestido')).toBe(false)
-    expect(tipoUsaTamanhoLivre('Boardshort')).toBe(false)
+    expect(tipoUsaTamanhoLivre('Regata')).toBe(false)
   })
 
   it('bermuda usa numeração, como short e sunga', () => {
