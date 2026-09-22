@@ -158,6 +158,16 @@ export async function limparRegistro(supabase: SupabaseClient, registro: Registr
       await supabase.from('vendas').delete().in('id', vendaIds)
     }
 
+    // O log do assistente referencia itens_estoque sem cascade: sem apagar as
+    // operacoes primeiro, o delete do item abaixo falha e a fixture vaza.
+    const { data: logs } = await clienteAdmin()
+      .from('operacoes_assistente_itens').select('operacao_id').in('item_id', registro.itens)
+    const operacoes = [...new Set((logs ?? []).map((l) => l.operacao_id as string))]
+    if (operacoes.length > 0) {
+      // operacoes_assistente_itens cai junto por on delete cascade.
+      await clienteAdmin().from('operacoes_assistente').delete().in('id', operacoes)
+    }
+
     // Antes do item: a FK nao tem cascade de proposito, entao o delete do item
     // falharia e o registro de teste vazaria para o banco real.
     await clienteAdmin().from('codigos_barras').delete().in('item_id', registro.itens)

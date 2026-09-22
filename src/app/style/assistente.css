@@ -1,0 +1,134 @@
+@layer components {
+
+/* ============================ ASSISTENTE ============================ */
+
+/* A folga para a barra de escrever vem de `.corpo.comdoca` (shell.css), que já
+   existe para a nav de baixo. A doca daqui é mais baixa que aquela, então a
+   folga sobra — e uma regra a menos é uma regra a menos para divergir. */
+
+/* Mensagem de quem está digitando: encostada à direita e mais estreita, para
+   distinguir do que o assistente responde sem precisar de rótulo. */
+.cartao.meu {
+  background: var(--ouro-veu);
+  margin-left: auto;
+  max-width: 85%;
+}
+
+/* O texto vem do modelo com as quebras que ele escreveu: parágrafos e listas.
+   Sem `pre-wrap` o HTML come todas elas e a resposta vira um bloco corrido.
+   `anywhere` é para o que vier sem espaço (uuid, código de barras) não empurrar
+   o cartão para fora da tela. */
+.cartao.fala {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Espera não é mensagem: fica solta na conversa, sem cartão em volta, para não
+   parecer mais uma fala que ficou no histórico depois que a resposta chega.
+   O flex também é o que faz o `.spinner` aparecer — ele tem tamanho fixo e só
+   funciona como filho de um flex (é assim que `.miolo-vazio` o usa); solto num
+   bloco de texto o `<span>` fica inline, e inline ignora width/height. */
+.pensando {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 4px;
+  font-size: 13.5px;
+  color: var(--txt3);
+}
+.pensando .spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+/* ---------------------------- CARTÃO DE PROPOSTA ---------------------------- */
+
+/* `.cartao.lista` zera o padding porque quem tem respiro ali dentro é a
+   `.linha`. Aviso e botão não são linha nenhuma: sem esta margem eles encostam
+   na borda do cartão, com o arredondado de um brigando com o do outro. */
+.cartao.proposta > .aviso,
+.cartao.proposta > .botao {
+  margin: 12px 15px;
+}
+
+/* `.botao` é `width: 100%` para ocupar a tela nas outras telas. Aqui os 100%
+   são do cartão inteiro, e somados à margem esquerda empurrariam 15px para
+   fora — que o `overflow: hidden` de `.cartao.lista` corta sem avisar. Desconta
+   as duas margens em vez de `width: auto`, que num <button> não preenche o
+   espaço: encolhe até o tamanho do rótulo. */
+.cartao.proposta > .botao {
+  width: calc(100% - 30px);
+}
+
+/* O resumo é o que a pessoa lê antes de decidir: precisa pesar mais que as
+   linhas abaixo dele. Fundo próprio em vez de só negrito porque é ele que
+   separa o "o que vai acontecer" do "em quais peças". */
+.cartao.proposta .cabecalho {
+  background: var(--sup2);
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--txt);
+}
+
+/* O marcador acompanha a primeira linha do texto. Centralizado (o padrão de
+   `.linha`) ele descola do nome da peça assim que o item ganha um segundo
+   `.dica`, e aí não se sabe mais a qual peça ele pertence. */
+.cartao.proposta .marcador {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+/* `.dica` nasceu como nota de rodapé de formulário, com 11px de respiro acima.
+   Aqui ela é a segunda linha da peça, colada nela. */
+.cartao.proposta .dica {
+  margin-top: 3px;
+}
+
+.cartao.proposta .info.apagado {
+  opacity: 0.45;
+}
+
+.doca-entrada {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 13px;
+  z-index: 8;
+  max-width: 452px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--sup);
+  border: 1px solid var(--fio);
+}
+
+/* Barra baixa: aqui o campo é uma linha de conversa, não um formulário de
+   cadastro — sem rótulo em cima e sem moldura própria, porque a moldura é a
+   doca. O padding lateral vem de `.entrada`; o vertical é zerado porque com
+   altura fixa ele espremeria o texto. 16px de fonte: abaixo disso o iOS dá
+   zoom ao focar. */
+.doca-entrada .entrada {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 16px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* .botao é de bloco (width: 100%) no resto do app; aqui ele divide a linha com
+   o campo, então não pode crescer — sem isto o campo fica com largura zero. */
+.doca-entrada .botao {
+  width: auto;
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 16px;
+}
+
+}

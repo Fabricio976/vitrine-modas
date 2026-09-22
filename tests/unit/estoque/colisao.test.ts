@@ -3,7 +3,7 @@ import { acharColisao } from '@/lib/estoque/colisao'
 import type { LinhaEstoque } from '@/actions/estoque'
 
 const linha = (over: Partial<LinhaEstoque>): LinhaEstoque => ({
-  id: 'a', marca: 'Beach', marcaId: 'm1', tipo: 'Camiseta', modelo: null,
+  id: 'a', marca: 'Beach', marcaId: 'm1', tipo: 'Camiseta', tipoId: 't1', modelo: null,
   tamanho: 'G', preco: 95, saldo: 1, pendenteTamanho: false, codigos: [], ...over,
 })
 

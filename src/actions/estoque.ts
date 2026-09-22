@@ -8,6 +8,7 @@ export type LinhaEstoque = {
   marca: string
   marcaId: string
   tipo: string
+  tipoId: string
   modelo: string | null
   tamanho: string | null
   preco: number
@@ -23,7 +24,7 @@ export async function listarEstoque(
 
   let query = supabase
     .from('itens_estoque')
-    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome), codigos_identificacao(codigo)')
+    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(id, nome), codigos_identificacao(codigo)')
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
@@ -41,7 +42,7 @@ export async function listarEstoque(
   type Bruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
     pendente_tamanho: boolean; modelo: string | null
-    marcas: { id: string; nome: string }; tipos_peca: { nome: string }
+    marcas: { id: string; nome: string }; tipos_peca: { id: string; nome: string }
     codigos_identificacao: { codigo: string }[] | null
   }
 
@@ -50,6 +51,7 @@ export async function listarEstoque(
     marca: r.marcas.nome,
     marcaId: r.marcas.id,
     tipo: r.tipos_peca.nome,
+    tipoId: r.tipos_peca.id,
     modelo: r.modelo,
     tamanho: r.tamanho,
     preco: Number(r.preco_venda),
@@ -258,4 +260,48 @@ export async function distribuirTamanhos(
     },
     { erro: 'Não foi possível distribuir os tamanhos.', revalidar: TELAS_ESTOQUE },
   )
+}
+
+export type PecaSemCusto = {
+  itemId: string
+  marca: string
+  tipo: string
+  tamanho: string | null
+  preco: number
+  saldo: number
+}
+
+/**
+ * Peças que entraram fora de nota e nunca receberam custo.
+ *
+ * A seleção mora na view: "fora de nota" é lido do ledger de movimentos
+ * (`entrada_nf` nunca aconteceu), não deduzido de custo nulo. Peça que começou
+ * na arara e depois foi reposta por nota tem custo real e não aparece aqui.
+ */
+export async function listarPecasSemCusto(): Promise<PecaSemCusto[]> {
+  const supabase = await criarClienteServidor()
+
+  const { data, error } = await supabase
+    .from('vw_pecas_sem_custo')
+    .select('item_id, marca, tipo, tamanho, preco, saldo')
+    .order('marca')
+
+  if (error) {
+    console.error('listarPecasSemCusto:', error.message)
+    throw new Error('Não foi possível carregar as peças sem custo.')
+  }
+
+  type Bruto = {
+    item_id: string; marca: string; tipo: string
+    tamanho: string | null; preco: number; saldo: number
+  }
+
+  return ((data ?? []) as unknown as Bruto[]).map((r) => ({
+    itemId: r.item_id,
+    marca: r.marca,
+    tipo: r.tipo,
+    tamanho: r.tamanho,
+    preco: Number(r.preco),
+    saldo: r.saldo,
+  }))
 }

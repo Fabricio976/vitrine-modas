@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai'
 import type { ItemNota } from './parser-danfe'
 import type { CabecalhoNota } from './cabecalho'
+import { MODELO_GEMINI } from '@/lib/ia'
 
 const ESQUEMA = {
   type: 'object',
@@ -70,7 +71,7 @@ export async function extrairComGemini(
   const ai = new GoogleGenAI({ apiKey: chave })
 
   const resposta = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: MODELO_GEMINI,
     contents: [{
       role: 'user',
       parts: [
