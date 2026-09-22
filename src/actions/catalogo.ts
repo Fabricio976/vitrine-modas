@@ -4,9 +4,11 @@ import { revalidatePath } from 'next/cache'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { sugerirParecido, normalizar } from '@/lib/texto'
 import { executarRpc, TELAS_ESTOQUE } from './rpc'
+import type { Marca, TipoPeca } from '@/lib/catalogo/tipos'
 
-export type Marca = { id: string; nome: string }
-export type TipoPeca = { id: string; nome: string }
+// Formatos em `@/lib/catalogo/tipos`; reexportados para não mexer em quem já
+// importava de cá. Ver o comentário lá para o porquê.
+export type { Marca, TipoPeca }
 
 /** As duas tabelas de catálogo têm a mesma forma: id, nome e nome_normalizado único. */
 type TabelaCatalogo = 'marcas' | 'tipos_peca'

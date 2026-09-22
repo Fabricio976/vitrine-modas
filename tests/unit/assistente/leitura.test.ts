@@ -1,40 +1,34 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { executarLeitura } from '@/lib/assistente/leitura'
-import { listarEstoque } from '@/actions/estoque'
-import { pesquisarNaWeb } from '@/lib/assistente/busca-web'
+import { fonteFalsa } from './fonte-falsa'
+import type { LinhaEstoque } from '@/lib/estoque/tipos'
 
-vi.mock('@/actions/estoque', () => ({ listarEstoque: vi.fn() }))
-vi.mock('@/actions/catalogo', () => ({ listarMarcas: vi.fn(), listarTipos: vi.fn() }))
-vi.mock('@/lib/assistente/busca-web', () => ({ pesquisarNaWeb: vi.fn() }))
-vi.mock('@/lib/assistente/operacoes', () => ({ listarOperacoesRecentes: vi.fn() }))
-
-const linha = (over = {}) => ({
+const linha = (over: Partial<LinhaEstoque> = {}): LinhaEstoque => ({
   id: 'i1', marca: 'Maresia', marcaId: 'm1', tipo: 'Shorts', tipoId: 't1', modelo: null,
   tamanho: 'M', preco: 160, saldo: 2, pendenteTamanho: false, codigos: [], ...over,
 })
 
-describe('executarLeitura', () => {
-  beforeEach(() => {
-    vi.mocked(listarEstoque).mockReset()
-    vi.mocked(pesquisarNaWeb).mockReset()
-  })
+/** Atalho: a maioria dos casos só precisa dizer qual estoque existe. */
+const comEstoque = (itens: LinhaEstoque[]) =>
+  fonteFalsa({ listarEstoque: vi.fn().mockResolvedValue(itens) })
 
+describe('executarLeitura', () => {
   it('filtra por marca e faixa de preço', async () => {
-    vi.mocked(listarEstoque).mockResolvedValue([
+    const dados = comEstoque([
       linha(), linha({ id: 'i2', preco: 90 }), linha({ id: 'i3', marca: 'Colcci' }),
-    ] as never)
+    ])
 
     const r = await executarLeitura('buscar_pecas', {
       marca: 'Maresia', precoMin: 150, precoMax: 170,
-    }) as { pecas: { itemId: string }[] }
+    }, dados) as { pecas: { itemId: string }[] }
 
     expect(r.pecas.map((p) => p.itemId)).toEqual(['i1'])
   })
 
   it('compara marca sem diferenciar acento nem caixa', async () => {
-    vi.mocked(listarEstoque).mockResolvedValue([linha({ marca: 'Maresia' })] as never)
+    const dados = comEstoque([linha({ marca: 'Maresia' })])
 
-    const r = await executarLeitura('buscar_pecas', { marca: 'maresia' }) as {
+    const r = await executarLeitura('buscar_pecas', { marca: 'maresia' }, dados) as {
       pecas: { itemId: string }[]
     }
 
@@ -42,37 +36,50 @@ describe('executarLeitura', () => {
   })
 
   it('filtra peças sem modelo', async () => {
-    vi.mocked(listarEstoque).mockResolvedValue([
+    const dados = comEstoque([
       linha({ id: 'i1', modelo: null }), linha({ id: 'i2', modelo: 'canelada' }),
-    ] as never)
+    ])
 
-    const r = await executarLeitura('buscar_pecas', { semModelo: true }) as {
+    const r = await executarLeitura('buscar_pecas', { semModelo: true }, dados) as {
       pecas: { itemId: string }[]
     }
 
     expect(r.pecas.map((p) => p.itemId)).toEqual(['i1'])
   })
 
-  it('propaga a falha da action em vez de devolver lista vazia', async () => {
-    vi.mocked(listarEstoque).mockRejectedValue(new Error('Não foi possível carregar o estoque.'))
+  it('propaga a falha da fonte em vez de devolver lista vazia', async () => {
+    const dados = fonteFalsa({
+      listarEstoque: vi.fn().mockRejectedValue(new Error('Não foi possível carregar o estoque.')),
+    })
 
-    await expect(executarLeitura('buscar_pecas', {}))
+    await expect(executarLeitura('buscar_pecas', {}, dados))
       .rejects.toThrow('Não foi possível carregar o estoque.')
   })
 
-  it('delega pesquisar_na_web para o módulo isolado', async () => {
-    vi.mocked(pesquisarNaWeb).mockResolvedValue({
+  it('delega pesquisar_na_web para a fonte', async () => {
+    const pesquisarNaWeb = vi.fn().mockResolvedValue({
       texto: 'entre R$ 150 e R$ 200',
       fontes: [{ titulo: 'Loja X', url: 'https://exemplo.com/a' }],
     })
 
-    const r = await executarLeitura('pesquisar_na_web', { consulta: 'preço boardshort' })
+    const r = await executarLeitura(
+      'pesquisar_na_web', { consulta: 'preço boardshort' }, fonteFalsa({ pesquisarNaWeb }),
+    )
 
     expect(pesquisarNaWeb).toHaveBeenCalledWith('preço boardshort')
     expect(r).toMatchObject({ texto: 'entre R$ 150 e R$ 200' })
   })
 
   it('lança em ferramenta desconhecida', async () => {
-    await expect(executarLeitura('apagar_tudo', {})).rejects.toThrow(/desconhecida/i)
+    await expect(executarLeitura('apagar_tudo', {}, fonteFalsa()))
+      .rejects.toThrow(/desconhecida/i)
+  })
+
+  it('não consulta nada que a ferramenta pedida não precise', async () => {
+    // A fonte falsa lança em tudo que o teste não declarou: se `buscar_pecas`
+    // um dia passar a ler marcas ou a web sem necessidade, este caso quebra.
+    const dados = comEstoque([linha()])
+
+    await expect(executarLeitura('buscar_pecas', {}, dados)).resolves.toBeDefined()
   })
 })

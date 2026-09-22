@@ -6,10 +6,10 @@ vi.mock('@google/genai', () => ({
   FinishReason: { STOP: 'STOP' },
 }))
 vi.mock('@/lib/assistente/leitura', () => ({ executarLeitura: vi.fn() }))
-vi.mock('@/actions/estoque', () => ({ listarEstoque: vi.fn() }))
 
 import { executarLeitura } from '@/lib/assistente/leitura'
-import { listarEstoque } from '@/actions/estoque'
+import { fonteFalsa } from './fonte-falsa'
+import type { FonteDeDados } from '@/lib/assistente/fonte-dados'
 
 const linha = (over = {}) => ({
   id: 'i1', marca: 'Maresia', marcaId: 'm1', tipo: 'Shorts', tipoId: 't1', modelo: null,
@@ -17,11 +17,14 @@ const linha = (over = {}) => ({
 })
 
 describe('conversarComGemini', () => {
+  let dados: FonteDeDados
+
   beforeEach(() => {
     generateContent.mockReset()
     vi.mocked(executarLeitura).mockReset()
-    vi.mocked(listarEstoque).mockReset()
-    vi.mocked(listarEstoque).mockResolvedValue([linha()] as never)
+    // Só o estoque é declarado: o que a conversa ler além disso faz a fonte
+    // falsa lançar, e o teste aponta o desvio em vez de passar por sorte.
+    dados = fonteFalsa({ listarEstoque: vi.fn().mockResolvedValue([linha()]) })
     process.env.GEMINI_API_KEY = 'chave-de-teste'
   })
 
@@ -34,9 +37,9 @@ describe('conversarComGemini', () => {
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    const r = await conversarComGemini([], 'quais peças da Maresia?')
+    const r = await conversarComGemini([], 'quais peças da Maresia?', dados)
 
-    expect(executarLeitura).toHaveBeenCalledWith('buscar_pecas', { marca: 'Maresia' })
+    expect(executarLeitura).toHaveBeenCalledWith('buscar_pecas', { marca: 'Maresia' }, dados)
     expect(r.resposta).toContain('3 peças')
     expect(r.propostas).toHaveLength(0)
   })
@@ -52,7 +55,7 @@ describe('conversarComGemini', () => {
     )
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    const r = await conversarComGemini([], 'x')
+    const r = await conversarComGemini([], 'x', dados)
 
     const segunda = JSON.stringify(generateContent.mock.calls[1][0])
     expect(segunda).toContain('Não foi possível carregar o estoque.')
@@ -78,7 +81,7 @@ describe('conversarComGemini', () => {
       .mockResolvedValueOnce({ functionCalls: [], text: 'Preparei a mudança, confirme abaixo.' })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    const r = await conversarComGemini([], 'muda para boardshorts')
+    const r = await conversarComGemini([], 'muda para boardshorts', dados)
 
     expect(r.propostas).toHaveLength(1)
     expect(r.propostas[0].acao).toBe('editar_cadastro')
@@ -86,7 +89,7 @@ describe('conversarComGemini', () => {
 
     // executarLeitura nunca recebe uma ferramenta de escrita
     expect(executarLeitura).not.toHaveBeenCalledWith(
-      'propor_edicao_cadastro', expect.anything(),
+      'propor_edicao_cadastro', expect.anything(), expect.anything(),
     )
 
     // e o modelo é informado de que AGUARDA confirmação, nunca de que aplicou.
@@ -125,7 +128,7 @@ describe('conversarComGemini', () => {
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await conversarComGemini([], 'x')
+    await conversarComGemini([], 'x', dados)
 
     const enviado = JSON.stringify(generateContent.mock.calls[1][0].contents)
     expect(enviado).toContain('assinatura-xyz')
@@ -146,7 +149,7 @@ describe('conversarComGemini', () => {
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await conversarComGemini([], 'x')
+    await conversarComGemini([], 'x', dados)
 
     const ids = generateContent.mock.calls[1][0].contents
       .flatMap((c: { parts?: unknown[] }) => c.parts ?? [])
@@ -166,7 +169,7 @@ describe('conversarComGemini', () => {
     })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await expect(conversarComGemini([], 'x')).rejects.toThrow(/barrado pelo filtro.*SAFETY/i)
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/barrado pelo filtro.*SAFETY/i)
   })
 
   it('estoura quando o modelo para no limite de tokens sem escrever nada', async () => {
@@ -175,7 +178,7 @@ describe('conversarComGemini', () => {
     })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await expect(conversarComGemini([], 'x')).rejects.toThrow(/MAX_TOKENS/)
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/MAX_TOKENS/)
   })
 
   it('para no teto de iterações em vez de rodar para sempre', async () => {
@@ -185,7 +188,7 @@ describe('conversarComGemini', () => {
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
     const { conversarComGemini, MAX_ITERACOES } = await import('@/lib/assistente/conversa')
-    const r = await conversarComGemini([], 'x')
+    const r = await conversarComGemini([], 'x', dados)
 
     expect(generateContent).toHaveBeenCalledTimes(MAX_ITERACOES)
     expect(r.resposta).toMatch(/não consegui concluir/i)
@@ -195,7 +198,7 @@ describe('conversarComGemini', () => {
     generateContent.mockRejectedValue(new Error('500 internal'))
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await expect(conversarComGemini([], 'x')).rejects.toThrow('500')
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow('500')
   })
 
   // Modelo congestionado tira a loja do ar por um motivo que não é dela.
@@ -206,7 +209,7 @@ describe('conversarComGemini', () => {
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
     const { MODELOS_GEMINI } = await import('@/lib/ia')
-    const r = await conversarComGemini([], 'x')
+    const r = await conversarComGemini([], 'x', dados)
 
     expect(r.resposta).toBe('respondi no reserva')
     expect(generateContent.mock.calls[0][0].model).toBe(MODELOS_GEMINI[0])
@@ -221,7 +224,7 @@ describe('conversarComGemini', () => {
     )
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await expect(conversarComGemini([], 'x')).rejects.toThrow('400')
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow('400')
     expect(generateContent).toHaveBeenCalledTimes(1)
   })
 
@@ -229,7 +232,7 @@ describe('conversarComGemini', () => {
     generateContent.mockRejectedValue(new Error('{"error":{"code":503}}'))
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
-    await expect(conversarComGemini([], 'x')).rejects.toThrow(/nenhum modelo respondeu/i)
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/nenhum modelo respondeu/i)
   })
 
   it('manda o histórico anterior junto', async () => {
@@ -239,6 +242,7 @@ describe('conversarComGemini', () => {
     await conversarComGemini(
       [{ papel: 'usuario', texto: 'oi' }, { papel: 'assistente', texto: 'olá' }],
       'e agora?',
+      dados,
     )
 
     const enviado = JSON.stringify(generateContent.mock.calls[0][0])

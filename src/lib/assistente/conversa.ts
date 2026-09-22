@@ -2,9 +2,9 @@ import {
   FinishReason, GoogleGenAI,
   type Content, type FunctionCall, type GenerateContentResponse,
 } from '@google/genai'
-import { listarEstoque, listarPecasSemCusto } from '@/actions/estoque'
 import { FERRAMENTAS, ehEscrita } from './ferramentas'
 import { executarLeitura } from './leitura'
+import type { FonteDeDados } from './fonte-dados'
 import {
   montarPropostaCustoEstimado, montarPropostaDesfazer, montarPropostaDistribuicao,
   montarPropostaEdicao, montarPropostaEntrada, montarPropostaExclusao,
@@ -83,12 +83,13 @@ function paraContents(historico: Mensagem[], texto: string): Content[] {
 /**
  * Monta a proposta de uma chamada de ferramenta de escrita.
  *
- * Os dados vêm do banco (listarEstoque), não do que o modelo escreveu: ele
+ * Os dados vêm do banco (`dados.listarEstoque`), não do que o modelo escreveu: ele
  * informa QUAIS peças e o que mudar; os valores atuais — que viram o "de" da
  * tela e o "visto" que o servidor confere na hora de aplicar — são lidos aqui.
  */
 async function montarProposta(
   chamada: FunctionCall,
+  dados: FonteDeDados,
 ): Promise<Proposta> {
   const args = (chamada.args ?? {}) as Record<string, never>
   const nome = chamada.name ?? ''
@@ -116,7 +117,7 @@ async function montarProposta(
     // A lista vem da view de candidatas, não do estoque geral: peça que já tem
     // custo, ou que um dia entrou por nota, não pode receber estimativa. Filtrar
     // aqui faz a regra valer mesmo que o modelo mande id que não devia.
-    const candidatas = await listarPecasSemCusto()
+    const candidatas = await dados.listarPecasSemCusto()
     const escolhidos: string[] = Array.isArray(args.itemIds) ? (args.itemIds as string[]) : []
 
     return montarPropostaCustoEstimado({
@@ -127,7 +128,7 @@ async function montarProposta(
   }
 
   if (nome === 'propor_fusao') {
-    const estoque = await listarEstoque({ incluirZerados: true })
+    const estoque = await dados.listarEstoque()
     const alvo = args.alvo === 'tipo' ? 'tipo' : 'marca'
     const origemId = String(args.origemId ?? '')
     const afetadas = estoque.filter(
@@ -144,7 +145,7 @@ async function montarProposta(
     })
   }
 
-  const estoque = await listarEstoque({ incluirZerados: true })
+  const estoque = await dados.listarEstoque()
   const ids: string[] = Array.isArray(args.itemIds) ? (args.itemIds as string[]) : []
   const alvos = estoque.filter((i) => ids.includes(i.id))
 
@@ -218,12 +219,13 @@ function motivoDeRespostaVazia(resposta: GenerateContentResponse): string {
 export async function conversarComGemini(
   historico: Mensagem[],
   texto: string,
+  dados: FonteDeDados,
 ): Promise<{ resposta: string; propostas: Proposta[] }> {
   const falhas: { modelo: string; causa: string }[] = []
 
   for (const modelo of MODELOS_GEMINI) {
     try {
-      return await umaConversa(modelo, historico, texto)
+      return await umaConversa(modelo, historico, texto, dados)
     } catch (e) {
       const causa = e instanceof Error ? e.message : String(e)
       if (!ehIndisponibilidade(classificarFalha(causa))) throw e
@@ -247,6 +249,7 @@ async function umaConversa(
   modelo: string,
   historico: Mensagem[],
   texto: string,
+  dados: FonteDeDados,
 ): Promise<{ resposta: string; propostas: Proposta[] }> {
   const chave = process.env.GEMINI_API_KEY
   if (!chave) throw new Error('GEMINI_API_KEY não configurada.')
@@ -308,7 +311,7 @@ async function umaConversa(
 
       try {
         if (ehEscrita(nome)) {
-          const proposta = await montarProposta(chamada)
+          const proposta = await montarProposta(chamada, dados)
           propostas.push(proposta)
           // O modelo precisa saber que NÃO aplicou. Dizer "pronto" aqui faria
           // ele anunciar para a pessoa uma mudança que ainda não aconteceu.
@@ -321,7 +324,7 @@ async function umaConversa(
             },
           }
         } else {
-          resultado = { output: await executarLeitura(nome, (chamada.args ?? {}) as never) }
+          resultado = { output: await executarLeitura(nome, (chamada.args ?? {}) as never, dados) }
         }
       } catch (e) {
         // A falha volta para o modelo como erro explícito, para ele contar o

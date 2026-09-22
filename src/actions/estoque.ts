@@ -2,20 +2,12 @@
 
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { executarRpc, executarRpcComDados, TELAS_ESTOQUE } from './rpc'
+import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos'
 
-export type LinhaEstoque = {
-  id: string
-  marca: string
-  marcaId: string
-  tipo: string
-  tipoId: string
-  modelo: string | null
-  tamanho: string | null
-  preco: number
-  saldo: number
-  pendenteTamanho: boolean
-  codigos: string[]
-}
+// Os formatos moram em `@/lib/estoque/tipos` (módulo puro), porque este arquivo
+// é `'use server'` e quem só precisa do formato não deve arrastar o runtime do
+// Next junto. Reexportados aqui para não mexer em quem já importava de cá.
+export type { LinhaEstoque, PecaSemCusto }
 
 export async function listarEstoque(
   filtro: { marcaId?: string; tamanho?: string; incluirZerados?: boolean } = {},
@@ -260,15 +252,6 @@ export async function distribuirTamanhos(
     },
     { erro: 'Não foi possível distribuir os tamanhos.', revalidar: TELAS_ESTOQUE },
   )
-}
-
-export type PecaSemCusto = {
-  itemId: string
-  marca: string
-  tipo: string
-  tamanho: string | null
-  preco: number
-  saldo: number
 }
 
 /**

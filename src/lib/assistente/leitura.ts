@@ -1,8 +1,6 @@
-import { listarEstoque, listarPecasSemCusto, type LinhaEstoque } from '@/actions/estoque'
-import { listarMarcas, listarTipos } from '@/actions/catalogo'
+import type { LinhaEstoque } from '@/lib/estoque/tipos'
 import { normalizar } from '@/lib/texto'
-import { pesquisarNaWeb } from './busca-web'
-import { listarOperacoesRecentes } from './operacoes'
+import type { FonteDeDados } from './fonte-dados'
 
 type FiltroBusca = {
   marca?: string
@@ -50,33 +48,38 @@ function casa(item: LinhaEstoque, f: FiltroBusca): boolean {
  * Nome desconhecido lança de propósito: seria erro de programação, e
  * devolver `{}` faria o modelo seguir conversando com uma resposta vazia sem
  * ninguém perceber.
+ *
+ * `dados` chega por parâmetro para este módulo não saber em que runtime está:
+ * no Next vem das server actions, na Edge Function vem de um cliente Deno. Ver
+ * `FonteDeDados`.
  */
 export async function executarLeitura(
   nome: string,
   args: Record<string, unknown>,
+  dados: FonteDeDados,
 ): Promise<unknown> {
   switch (nome) {
     case 'buscar_pecas': {
       const filtro = args as FiltroBusca
-      const estoque = await listarEstoque({ incluirZerados: true })
+      const estoque = await dados.listarEstoque()
       const pecas = estoque.filter((i) => casa(i, filtro)).map(enxugar)
       return { pecas, total: pecas.length }
     }
 
     case 'listar_marcas':
-      return { marcas: await listarMarcas() }
+      return { marcas: await dados.listarMarcas() }
 
     case 'listar_tipos':
-      return { tipos: await listarTipos() }
+      return { tipos: await dados.listarTipos() }
 
     case 'listar_pecas_sem_custo':
-      return { pecas: await listarPecasSemCusto() }
+      return { pecas: await dados.listarPecasSemCusto() }
 
     case 'listar_operacoes_recentes':
-      return { operacoes: await listarOperacoesRecentes() }
+      return { operacoes: await dados.listarOperacoesRecentes() }
 
     case 'pesquisar_na_web':
-      return pesquisarNaWeb(String(args.consulta ?? ''))
+      return dados.pesquisarNaWeb(String(args.consulta ?? ''))
 
     default:
       throw new Error(`Ferramenta de leitura desconhecida: ${nome}`)

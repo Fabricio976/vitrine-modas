@@ -3,6 +3,7 @@
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { executarRpcComDados, TELAS_ESTOQUE, type Traducao } from './rpc'
 import { conversarComGemini } from '@/lib/assistente/conversa'
+import { fonteNext } from '@/lib/assistente/fonte-next'
 import {
   classificarFalha, motivoDominante, MENSAGEM_DA_FALHA, NenhumModeloRespondeu,
 } from '@/lib/assistente/falhas'
@@ -49,7 +50,7 @@ export async function conversar(
   if (!texto.trim()) return { erro: 'Escreva o que você quer mudar.' }
 
   try {
-    const { resposta, propostas } = await conversarComGemini(historico, texto)
+    const { resposta, propostas } = await conversarComGemini(historico, texto, fonteNext)
     return { resposta, propostas }
   } catch (e) {
     // A causa real fica no log do servidor; a tela recebe uma frase que a

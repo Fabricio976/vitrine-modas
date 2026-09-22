@@ -10,6 +10,10 @@ export default defineConfig({
     exclude: ['tests/integracao/**'],
   },
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Ver tests/stubs/server-only.ts para o porquê.
+      'server-only': fileURLToPath(new URL('./tests/stubs/server-only.ts', import.meta.url)),
+    },
   },
 })

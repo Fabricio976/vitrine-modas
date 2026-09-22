@@ -1,4 +1,4 @@
-import type { LinhaEstoque, PecaSemCusto } from '@/actions/estoque'
+import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos'
 import { acharColisao } from '@/lib/estoque/colisao'
 import {
   IMPOSTO_ESTIMATIVA, MARGEM_ESTIMATIVA, estimarCustoPorPreco,

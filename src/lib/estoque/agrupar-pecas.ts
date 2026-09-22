@@ -1,4 +1,4 @@
-import type { LinhaEstoque } from '@/actions/estoque'
+import type { LinhaEstoque } from '@/lib/estoque/tipos'
 import { compararTamanhos } from '@/lib/peca/tamanhos'
 
 /**
