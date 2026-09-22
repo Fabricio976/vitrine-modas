@@ -1,6 +1,6 @@
-import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos'
-import type { Marca, TipoPeca } from '@/lib/catalogo/tipos'
-import type { FonteWeb } from './tipos'
+import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos.ts'
+import type { Marca, TipoPeca } from '@/lib/catalogo/tipos.ts'
+import type { FonteWeb } from './tipos.ts'
 
 export type OperacaoResumida = {
   id: string

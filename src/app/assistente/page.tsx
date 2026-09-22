@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Topo } from '@/components/Topo'
 import { AvisoErro } from '@/components/AvisoErro'
 import { invalidarEstoque } from '@/lib/cache/invalidar'
-import { conversar, aplicarProposta, desfazerOperacao } from '@/actions/assistente'
+import { aplicarProposta, desfazerOperacao } from '@/actions/assistente'
+import { conversar } from '@/lib/assistente/cliente'
 import type { Mensagem, Proposta } from '@/lib/assistente/tipos'
 import { CartaoProposta } from './CartaoProposta'
 
@@ -72,9 +73,15 @@ export default function PaginaAssistente() {
         })),
       ])
     } catch {
-      // Queda de rede ou servidor fora do ar derrubam a própria chamada, antes
-      // de virar `{ erro }`. Sem este catch a tela ficaria em "Pensando…" para
+      // Queda de rede ou função fora do ar derrubam a própria chamada, antes de
+      // virar `{ erro }`. Sem este catch a tela ficaria em "Pensando…" para
       // sempre, sem dizer nada — a pior forma de falhar.
+      //
+      // Esta frase escondeu um problema por dias: enquanto a conversa era uma
+      // server action, a função do Netlify morria aos 10s e TODA conversa caía
+      // aqui, dizendo "verifique a conexão" para quem estava com a conexão boa.
+      // Agora a conversa roda numa Edge Function do Supabase (150s), e cair
+      // aqui voltou a significar o que a frase diz.
       setErro('Não deu para falar com o servidor. Verifique a conexão e tente de novo.')
     } finally {
       setPensando(false)

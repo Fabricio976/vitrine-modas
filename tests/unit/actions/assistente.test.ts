@@ -1,12 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import { conversarComGemini } from '@/lib/assistente/conversa'
-import { NenhumModeloRespondeu } from '@/lib/assistente/falhas'
-import { conversar, aplicarProposta } from '@/actions/assistente'
+import { aplicarProposta } from '@/actions/assistente'
 import type { Proposta } from '@/lib/assistente/tipos'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
-vi.mock('@/lib/assistente/conversa', () => ({ conversarComGemini: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 type ResultadoRpc = { data: unknown; error: { message: string } | null }
@@ -36,105 +33,6 @@ const propostaEdicao = (): Proposta => ({
     { itemId: 'i2', marcaId: 'm1', tipoId: 't2', preco: 160, marcaIdVisto: 'm1', tipoIdVisto: 't1', precoVisto: 160 },
   ],
   fonteWeb: null,
-})
-
-describe('conversar', () => {
-  beforeEach(() => {
-    vi.mocked(criarClienteServidor).mockReset()
-    vi.mocked(conversarComGemini).mockReset()
-  })
-
-  // Sem esta checagem, um estranho sem credenciais não escreve no banco (a RLS
-  // barra), mas torra a cota da API do Gemini.
-  it('não chama o Gemini quando não há sessão', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: null }) as never,
-    )
-
-    const r = await conversar([], 'oi')
-
-    expect(r.erro).toBeTruthy()
-    expect(conversarComGemini).not.toHaveBeenCalled()
-  })
-
-  it('conversa quando há sessão', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: { id: 'u1' } }) as never,
-    )
-    vi.mocked(conversarComGemini).mockResolvedValue({ resposta: 'oi!', propostas: [] })
-
-    const r = await conversar([], 'oi')
-
-    expect(r.resposta).toBe('oi!')
-    expect(r.erro).toBeUndefined()
-  })
-
-  // "Tente de novo" aqui seria mentira: o mesmo texto barra de novo.
-  it('manda reformular quando o filtro do modelo barra o pedido', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: { id: 'u1' } }) as never,
-    )
-    vi.mocked(conversarComGemini).mockRejectedValue(
-      new Error('Pedido barrado pelo filtro do modelo (SAFETY).'),
-    )
-
-    const r = await conversar([], 'oi')
-
-    expect(r.erro).toMatch(/de outro jeito/i)
-    expect(r.erro).not.toMatch(/tente de novo/i)
-  })
-
-  it('devolve erro legível quando o Gemini falha, sem derrubar a tela', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: { id: 'u1' } }) as never,
-    )
-    vi.mocked(conversarComGemini).mockRejectedValue(new Error('500 internal'))
-
-    const r = await conversar([], 'oi')
-
-    expect(r.erro).toBeTruthy()
-    expect(r.resposta).toBeUndefined()
-  })
-
-  // Os dois que apareceram de verdade nos testes contra a API. A distinção
-  // importa: num caso vale tentar de novo em seguida, no outro não adianta.
-  it('distingue congestionamento de demora', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: { id: 'u1' } }) as never,
-    )
-
-    vi.mocked(conversarComGemini).mockRejectedValue(
-      new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}'),
-    )
-    expect((await conversar([], 'oi')).erro).toMatch(/congestionado/i)
-
-    vi.mocked(conversarComGemini).mockRejectedValue(
-      new Error('The operation was aborted due to timeout'),
-    )
-    expect((await conversar([], 'oi')).erro).toMatch(/demorou/i)
-  })
-
-  // O caso que aconteceu de verdade em 2026-09-21: o modelo principal sem cota
-  // do dia e o reserva estourando o relógio. A tela dizia só "demorou demais",
-  // e quem atende ficaria tentando até a loja fechar.
-  it('avisa que a cota do dia acabou mesmo quando o reserva parou por demora', async () => {
-    vi.mocked(criarClienteServidor).mockResolvedValue(
-      clienteFalso({ usuario: { id: 'u1' } }) as never,
-    )
-    vi.mocked(conversarComGemini).mockRejectedValue(new NenhumModeloRespondeu([
-      {
-        modelo: 'gemini-3.6-flash',
-        causa: '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":'
-          + '[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}',
-      },
-      { modelo: 'gemini-3.5-flash-lite', causa: 'This operation was aborted' },
-    ]))
-
-    const r = await conversar([], 'oi')
-
-    expect(r.erro).toMatch(/amanhã/i)
-    expect(r.erro).not.toMatch(/demorou/i)
-  })
 })
 
 describe('aplicarProposta', () => {

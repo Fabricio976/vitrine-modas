@@ -2,13 +2,8 @@
 
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { executarRpcComDados, TELAS_ESTOQUE, type Traducao } from './rpc'
-import { conversarComGemini } from '@/lib/assistente/conversa'
-import { fonteNext } from '@/lib/assistente/fonte-next'
-import {
-  classificarFalha, motivoDominante, MENSAGEM_DA_FALHA, NenhumModeloRespondeu,
-} from '@/lib/assistente/falhas'
 import type {
-  Mensagem, PayloadCustoEstimado, PayloadEdicao, PayloadSaldo, Proposta,
+  PayloadCustoEstimado, PayloadEdicao, PayloadSaldo, Proposta,
 } from '@/lib/assistente/tipos'
 
 const TETO_ITENS = 50
@@ -38,35 +33,6 @@ async function exigirSessao(): Promise<{ erro?: string }> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { erro: 'Sessão expirada. Entre de novo para usar o assistente.' }
   return {}
-}
-
-export async function conversar(
-  historico: Mensagem[],
-  texto: string,
-): Promise<{ erro?: string; resposta?: string; propostas?: Proposta[] }> {
-  const sessao = await exigirSessao()
-  if (sessao.erro) return { erro: sessao.erro }
-
-  if (!texto.trim()) return { erro: 'Escreva o que você quer mudar.' }
-
-  try {
-    const { resposta, propostas } = await conversarComGemini(historico, texto, fonteNext)
-    return { resposta, propostas }
-  } catch (e) {
-    // A causa real fica no log do servidor; a tela recebe uma frase que a
-    // pessoa no balcão entende. O que não pode é a falha virar silêncio.
-    const causa = e instanceof Error ? e.message : String(e)
-    console.error('conversar:', causa)
-
-    // Quando a fila inteira falhou, cada modelo tem o seu motivo e quem
-    // escolhe é `motivoDominante` — uma regex na mensagem junta pegaria o
-    // primeiro que casasse, que não é o que a pessoa precisa saber.
-    const motivo = e instanceof NenhumModeloRespondeu
-      ? motivoDominante(e.motivos)
-      : classificarFalha(causa)
-
-    return { erro: MENSAGEM_DA_FALHA[motivo] }
-  }
 }
 
 /**

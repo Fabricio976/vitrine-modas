@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai'
-import type { FonteWeb } from './tipos'
-import { MODELO_GEMINI } from '@/lib/ia'
+import type { FonteWeb } from './tipos.ts'
+import { MODELO_GEMINI } from '@/lib/ia.ts'
 
 const INSTRUCAO = `Responda em português do Brasil, de forma curta e direta, usando a
 busca na web. Se a pergunta for sobre preço de mercado, diga a faixa que encontrou e de

@@ -1,13 +1,13 @@
-import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos'
-import { acharColisao } from '@/lib/estoque/colisao'
+import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos.ts'
+import { acharColisao } from '@/lib/estoque/colisao.ts'
 import {
   IMPOSTO_ESTIMATIVA, MARGEM_ESTIMATIVA, estimarCustoPorPreco,
-} from '@/lib/estoque/preco'
-import { formatarReal } from '@/lib/moeda'
-import { plural } from '@/lib/plural'
+} from '@/lib/estoque/preco.ts'
+import { formatarReal } from '@/lib/moeda.ts'
+import { plural } from '@/lib/plural.ts'
 import type {
   FonteWeb, ItemProposta, PayloadCustoEstimado, PayloadEdicao, PayloadSaldo, Proposta,
-} from './tipos'
+} from './tipos.ts'
 
 function descreverPeca(item: LinhaEstoque): string {
   const tamanho = item.tamanho ?? 'sem tamanho'

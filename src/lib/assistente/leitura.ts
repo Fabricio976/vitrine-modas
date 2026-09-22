@@ -1,6 +1,6 @@
-import type { LinhaEstoque } from '@/lib/estoque/tipos'
-import { normalizar } from '@/lib/texto'
-import type { FonteDeDados } from './fonte-dados'
+import type { LinhaEstoque } from '@/lib/estoque/tipos.ts'
+import { normalizar } from '@/lib/texto.ts'
+import type { FonteDeDados } from './fonte-dados.ts'
 
 type FiltroBusca = {
   marca?: string
