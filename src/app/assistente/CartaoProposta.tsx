@@ -6,6 +6,7 @@ import { AvisoErro } from '@/components/AvisoErro'
 import { plural } from '@/lib/plural'
 import { idsDaProposta, idsSelecionados } from '@/lib/assistente/selecao'
 import type { Proposta } from '@/lib/assistente/tipos'
+import { useEnvio } from '@/lib/useEnvio'
 
 /**
  * A confirmação de uma proposta.
@@ -27,8 +28,9 @@ export function CartaoProposta({
   onDesfazer: () => Promise<string | null>
 }) {
   const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set())
-  const [erro, setErro] = useState<string | null>(null)
-  const [ocupado, setOcupado] = useState(false)
+  const { erro, enviando: ocupado, enviar } = useEnvio(
+    'Não deu para falar com o servidor. Confira no Estoque se a mudança entrou.',
+  )
 
   const todos = idsDaProposta(proposta)
   const selecionados = idsSelecionados(proposta, desmarcados)
@@ -45,16 +47,10 @@ export function CartaoProposta({
   }
 
   async function executar(acao: () => Promise<string | null>) {
-    setErro(null)
-    setOcupado(true)
-    try {
+    await enviar(async () => {
       const falha = await acao()
-      if (falha) setErro(falha)
-    } catch {
-      setErro('Não deu para falar com o servidor. Confira no Estoque se a mudança entrou.')
-    } finally {
-      setOcupado(false)
-    }
+      return falha ? { erro: falha } : {}
+    })
   }
 
   if (proposta.itens.length === 0) {

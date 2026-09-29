@@ -17,6 +17,7 @@ import {
 } from '@/actions/estoque'
 import type { Marca, TipoPeca } from '@/actions/catalogo'
 import { invalidarEstoque } from '@/lib/cache/invalidar'
+import { useEnvio } from '@/lib/useEnvio'
 
 
 export function TelaPeca({
@@ -44,19 +45,15 @@ export function TelaPeca({
   const [saldos, setSaldos] = useState<Record<string, number>>(
     () => Object.fromEntries(peca.itens.map((i) => [i.id, i.saldo])),
   )
-  const [erroSaldo, setErroSaldo] = useState<string | null>(null)
-  const [salvandoSaldo, setSalvandoSaldo] = useState(false)
+  const saldo = useEnvio()
   const [confirmandoSaida, setConfirmandoSaida] = useState(false)
 
   const mudou = peca.itens.filter((i) => saldos[i.id] !== i.saldo)
   const vaoSair = mudou.filter((i) => saldos[i.id] === 0)
 
   async function salvarSaldos() {
-    setErroSaldo(null)
-    setSalvandoSaldo(true)
-    const resultado = await ajustarSaldos(mudou.map((i) => ({ itemId: i.id, novoSaldo: saldos[i.id] })))
-    setSalvandoSaldo(false)
-    if (resultado.erro) { setErroSaldo(resultado.erro); return }
+    const r = await saldo.enviar(() => ajustarSaldos(mudou.map((i) => ({ itemId: i.id, novoSaldo: saldos[i.id] }))))
+    if (!r) return
     invalidarEstoque()
     onSalvo()
   }
@@ -73,8 +70,7 @@ export function TelaPeca({
   const [tipoTexto, setTipoTexto] = useState(peca.tipo)
   const [preco, setPreco] = useState(peca.preco.toFixed(2))
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
-  const [erroCadastro, setErroCadastro] = useState<string | null>(null)
-  const [salvandoCadastro, setSalvandoCadastro] = useState(false)
+  const cadastro = useEnvio()
   const [colisoes, setColisoes] = useState<LinhaEstoque[]>([])
 
   async function salvarCadastro(opts?: {
@@ -82,92 +78,73 @@ export function TelaPeca({
     sugestaoEscolhida?: Marca
     confirmouFusao?: boolean
   }) {
-    setErroCadastro(null)
     const precoNum = Number(preco.replace(',', '.'))
 
     if (!marcaTexto.trim() || !tipoTexto.trim()) {
-      setErroCadastro('Informe marca e tipo de peça.')
+      cadastro.setErro('Informe marca e tipo de peça.')
       return
     }
     if (!precoNum || precoNum <= 0) {
-      setErroCadastro('Informe o preço de venda.')
+      cadastro.setErro('Informe o preço de venda.')
       return
     }
 
-    setSalvandoCadastro(true)
-
-    const marca = await resolverMarca(marcaTexto, marcas, {
-      forcarNova: opts?.forcarNovaMarca,
-      escolhida: opts?.sugestaoEscolhida,
-    })
-    if (marca.estado !== 'ok') {
-      setSalvandoCadastro(false)
-      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
-      else setErroCadastro(marca.erro)
-      return
-    }
-    if (marca.criada) onMarcaCriada()
-    const marcaId = marca.marca.id
-
-    setSugestaoMarca(null)
-
-    const tipo = await resolverTipo(tipoTexto, tipos)
-    if (tipo.estado === 'erro') {
-      setSalvandoCadastro(false)
-      setErroCadastro(tipo.erro)
-      return
-    }
-    if (tipo.criado) onTipoCriado()
-
-    // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
-    // banco funde de qualquer jeito (editar_item_estoque, via editar_peca) —
-    // recusar ali recriaria o beco sem saída que a Task 5 consertou.
-    if (!opts?.confirmouFusao) {
-      const encontradas = peca.itens
-        .map((item) => acharColisao(itens, {
-          marcaId, tipo: tipoTexto.trim(), tamanho: item.tamanho,
-          preco: precoNum, ignorarId: item.id,
-        }))
-        .filter((c): c is LinhaEstoque => c !== null)
-
-      if (encontradas.length > 0) {
-        setSalvandoCadastro(false)
-        setColisoes(encontradas)
+    await cadastro.enviar(async () => {
+      const marca = await resolverMarca(marcaTexto, marcas, {
+        forcarNova: opts?.forcarNovaMarca,
+        escolhida: opts?.sugestaoEscolhida,
+      })
+      if (marca.estado === 'sugestao') {
+        setSugestaoMarca(marca.sugestao)
         return
       }
-    }
-    setColisoes([])
+      if (marca.estado === 'erro') return marca
+      if (marca.criada) onMarcaCriada()
+      const marcaId = marca.marca.id
 
-    const resultado = await editarPeca({
-      itemIds: peca.itens.map((i) => i.id),
-      marcaId,
-      tipoId: tipo.tipo.id,
-      preco: precoNum,
+      setSugestaoMarca(null)
+
+      const tipo = await resolverTipo(tipoTexto, tipos)
+      if (tipo.estado === 'erro') return tipo
+      if (tipo.criado) onTipoCriado()
+
+      // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
+      // banco funde de qualquer jeito (editar_item_estoque, via editar_peca) —
+      // recusar ali recriaria o beco sem saída que a Task 5 consertou.
+      if (!opts?.confirmouFusao) {
+        const encontradas = peca.itens
+          .map((item) => acharColisao(itens, {
+            marcaId, tipo: tipoTexto.trim(), tamanho: item.tamanho,
+            preco: precoNum, ignorarId: item.id,
+          }))
+          .filter((c): c is LinhaEstoque => c !== null)
+
+        if (encontradas.length > 0) {
+          setColisoes(encontradas)
+          return
+        }
+      }
+      setColisoes([])
+
+      const resultado = await editarPeca({
+        itemIds: peca.itens.map((i) => i.id),
+        marcaId,
+        tipoId: tipo.tipo.id,
+        preco: precoNum,
+      })
+      if (resultado.erro) return resultado
+
+      invalidarEstoque()
+      onSalvo()
     })
-    setSalvandoCadastro(false)
-
-    if (resultado.erro) {
-      setErroCadastro(resultado.erro)
-      return
-    }
-
-    invalidarEstoque()
-    onSalvo()
   }
 
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false)
-  const [excluindo, setExcluindo] = useState(false)
-  const [erroExclusao, setErroExclusao] = useState<string | null>(null)
+  const exclusao = useEnvio()
 
   async function excluir() {
-    setErroExclusao(null)
-    setExcluindo(true)
-    const resultado = await excluirPeca(peca.itens.map((i) => i.id))
-    setExcluindo(false)
-    if (resultado.erro) {
-      setErroExclusao(resultado.erro)
-      return
-    }
+    const r = await exclusao.enviar(() => excluirPeca(peca.itens.map((i) => i.id)))
+    if (!r) return
     invalidarEstoque()
     onSalvo()
   }
@@ -206,14 +183,14 @@ export function TelaPeca({
             </div>
           ))}
 
-          {erroSaldo && <AvisoErro mensagem={erroSaldo} />}
+          {saldo.erro && <AvisoErro mensagem={saldo.erro} />}
 
           {confirmandoSaida && (
             <ConfirmacaoDestrutiva
               tom="atencao"
               rotuloConfirmar="Salvar assim"
               rotuloEmAndamento="Salvando…"
-              emAndamento={salvandoSaldo}
+              emAndamento={saldo.enviando}
               aoConfirmar={salvarSaldos}
               aoCancelar={() => setConfirmandoSaida(false)}
             >
@@ -226,10 +203,10 @@ export function TelaPeca({
           {!confirmandoSaida && (
             <button
               className="botao"
-              disabled={salvandoSaldo || mudou.length === 0}
+              disabled={saldo.enviando || mudou.length === 0}
               onClick={aoClicarSalvarSaldos}
             >
-              {salvandoSaldo ? 'Salvando…' : 'Salvar correção de saldo'}
+              {saldo.enviando ? 'Salvando…' : 'Salvar correção de saldo'}
             </button>
           )}
         </div>
@@ -256,7 +233,7 @@ export function TelaPeca({
 
           <SugestaoMarca
             sugestao={sugestaoMarca}
-            ocupado={salvandoCadastro}
+            ocupado={cadastro.enviando}
             aoUsar={(m) => salvarCadastro({ sugestaoEscolhida: m })}
             aoCriarNova={() => salvarCadastro({ forcarNovaMarca: true })}
           />
@@ -274,14 +251,14 @@ export function TelaPeca({
             />
           </div>
 
-          {erroCadastro && <AvisoErro mensagem={erroCadastro} />}
+          {cadastro.erro && <AvisoErro mensagem={cadastro.erro} />}
 
           {colisoes.length > 0 && (
             <ConfirmacaoDestrutiva
               tom="atencao"
               rotuloConfirmar="Juntar"
               rotuloEmAndamento="Juntando…"
-              emAndamento={salvandoCadastro}
+              emAndamento={cadastro.enviando}
               aoConfirmar={() => salvarCadastro({ confirmouFusao: true })}
               aoCancelar={() => setColisoes([])}
             >
@@ -290,8 +267,8 @@ export function TelaPeca({
             </ConfirmacaoDestrutiva>
           )}
 
-          <button className="botao" disabled={salvandoCadastro} onClick={() => salvarCadastro()}>
-            {salvandoCadastro ? 'Salvando…' : 'Salvar alterações'}
+          <button className="botao" disabled={cadastro.enviando} onClick={() => salvarCadastro()}>
+            {cadastro.enviando ? 'Salvando…' : 'Salvar alterações'}
           </button>
         </div>
 
@@ -318,10 +295,10 @@ export function TelaPeca({
             <ConfirmacaoDestrutiva
               rotuloConfirmar="Confirmar exclusão"
               rotuloEmAndamento="Excluindo…"
-              emAndamento={excluindo}
+              emAndamento={exclusao.enviando}
               aoConfirmar={excluir}
               aoCancelar={() => setConfirmandoExclusao(false)}
-              rodape={erroExclusao && <AvisoErro mensagem={erroExclusao} />}
+              rodape={exclusao.erro && <AvisoErro mensagem={exclusao.erro} />}
             >
               A peça <strong className="inline">{peca.tipo}{peca.modelo ? ` ${peca.modelo}` : ''} {peca.marca}</strong> some
               do cadastro — {plural(peca.itens.length, 'tamanho')}{' '}

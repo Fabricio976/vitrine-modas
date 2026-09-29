@@ -23,6 +23,7 @@ import { formatarReal } from '@/lib/moeda'
 import { plural } from '@/lib/plural'
 import { formatarTelefone, DDD_PADRAO } from '@/lib/telefone'
 import { useVoltarFisico } from '@/lib/useVoltarFisico'
+import { useEnvio } from '@/lib/useEnvio'
 
 type ItemCarrinho = {
   itemId: string
@@ -76,8 +77,7 @@ export function TelaVender() {
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
   const [buscaCliente, setBuscaCliente] = useState('')
   const [buscaPeca, setBuscaPeca] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
   const [codigoPendente, setCodigoPendente] = useState<string | null>(null)
 
   useEffect(() => {
@@ -235,25 +235,18 @@ export function TelaVender() {
   }
 
   async function confirmarVenda(pagamentosParaEnviar: Pagamento[] = pagamentos) {
-    setErro(null)
     const rateio = validarRateio(totalLiquido, pagamentosParaEnviar)
     if (!rateio.ok) {
-      setErro(rateio.erro)
+      envio.setErro(rateio.erro)
       return
     }
 
-    setEnviando(true)
     const itensParaAjuste = carrinho.map((i) => ({ itemId: i.itemId, preco: i.preco, quantidade: i.quantidade }))
     const itens = acrescimoReais > 0
       ? distribuirAcrescimo(itensParaAjuste, acrescimoReais)
       : distribuirDesconto(itensParaAjuste, descontoReais)
-    const resultado = await venderAgora(itens, pagamentosParaEnviar)
-    setEnviando(false)
-
-    if (resultado.erro) {
-      setErro(resultado.erro)
-      return
-    }
+    const resultado = await envio.enviar(() => venderAgora(itens, pagamentosParaEnviar))
+    if (!resultado) return
 
     setPasso({ nome: 'confirmado', total: totalLiquido, formas: [...new Set(pagamentosParaEnviar.map((p) => p.forma))] })
   }
@@ -263,7 +256,7 @@ export function TelaVender() {
     setDescontoReais(0)
     setAcrescimoReais(0)
     setPagamentos([])
-    setErro(null)
+    envio.setErro(null)
     setCodigoPendente(null)
     setPasso({ nome: 'marca' })
     // refaz o retrato: a venda ja baixou o saldo local, mas atualizar de novo
@@ -743,11 +736,11 @@ export function TelaVender() {
           </Aviso>
         )}
 
-        {erro && <AvisoErro mensagem={erro} />}
+        {envio.erro && <AvisoErro mensagem={envio.erro} />}
 
         {falta === 0 && (
-          <button className="botao" disabled={enviando} onClick={() => confirmarVenda()}>
-            {enviando ? 'Enviando…' : 'Confirmar venda'}
+          <button className="botao" disabled={envio.enviando} onClick={() => confirmarVenda()}>
+            {envio.enviando ? 'Enviando…' : 'Confirmar venda'}
           </button>
         )}
       </div>
@@ -864,23 +857,15 @@ function NovoClienteInline({
 }) {
   const [nome, setNome] = useState(nomeInicial)
   const [telefone, setTelefone] = useState(() => formatarTelefone(DDD_PADRAO))
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
 
   // So o DDD pre-preenchido nao conta como telefone informado — sem isso um
   // cadastro sem telefone salvaria "(83)" em vez de nulo.
   const telefoneInformado = telefone.replace(/\D/g, '').length > 2 ? telefone.trim() : ''
 
   async function cadastrar() {
-    setErro(null)
-    setEnviando(true)
-    const resultado = await criarCliente(nome, telefoneInformado)
-    setEnviando(false)
-    if (resultado.erro) {
-      setErro(resultado.erro)
-      return
-    }
-    if (resultado.clienteId) {
+    const resultado = await envio.enviar(() => criarCliente(nome, telefoneInformado))
+    if (resultado?.clienteId) {
       onCriado({ id: resultado.clienteId, nome: nome.trim(), telefone: telefoneInformado || null, saldo: 0 })
     }
   }
@@ -905,9 +890,9 @@ function NovoClienteInline({
           />
         </div>
       </div>
-      {erro && <AvisoErro mensagem={erro} />}
-      <button className="botao vazado" disabled={enviando || nome.trim().length < 2} onClick={cadastrar}>
-        {enviando ? 'Cadastrando…' : '+ Cadastrar e continuar'}
+      {envio.erro && <AvisoErro mensagem={envio.erro} />}
+      <button className="botao vazado" disabled={envio.enviando || nome.trim().length < 2} onClick={cadastrar}>
+        {envio.enviando ? 'Cadastrando…' : '+ Cadastrar e continuar'}
       </button>
       <p className="text-xs text-txt3 m-0">Precisa de internet para cadastrar uma pessoa nova.</p>
     </>
@@ -929,59 +914,44 @@ function TelaPecaAvulsa({
   const [tipo, setTipo] = useState('')
   const [tamanho, setTamanho] = useState('')
   const [preco, setPreco] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
 
   async function cadastrarEVender() {
-    setErro(null)
     const precoNum = Number(preco.replace(',', '.'))
     if (!marca.trim() || !tipo.trim() || !precoNum) {
-      setErro('Preencha marca, tipo e preço.')
+      envio.setErro('Preencha marca, tipo e preço.')
       return
     }
 
-    setEnviando(true)
+    await envio.enviar(async () => {
+      // Precisa de internet: cria marca/tipo/item de verdade no banco, não so
+      // no retrato local. Sem etapa de conferir parecidos (diferente da tela de
+      // estoque) porque aqui e um atalho rapido de balcao, com cliente esperando.
+      const respMarca = await criarMarca(marca, true)
+      if (respMarca.erro || !respMarca.marca) return { erro: respMarca.erro ?? 'Não foi possível cadastrar a marca.' }
 
-    // Precisa de internet: cria marca/tipo/item de verdade no banco, não so
-    // no retrato local. Sem etapa de conferir parecidos (diferente da tela de
-    // estoque) porque aqui e um atalho rapido de balcao, com cliente esperando.
-    const respMarca = await criarMarca(marca, true)
-    if (respMarca.erro || !respMarca.marca) {
-      setEnviando(false)
-      setErro(respMarca.erro ?? 'Não foi possível cadastrar a marca.')
-      return
-    }
+      const respTipo = await acharOuCriarTipo(tipo)
+      if (respTipo.erro || !respTipo.tipo) return { erro: respTipo.erro ?? 'Não foi possível cadastrar o tipo.' }
 
-    const respTipo = await acharOuCriarTipo(tipo)
-    if (respTipo.erro || !respTipo.tipo) {
-      setEnviando(false)
-      setErro(respTipo.erro ?? 'Não foi possível cadastrar o tipo.')
-      return
-    }
+      const respEntrada = await entradaManual({
+        marcaId: respMarca.marca.id,
+        tipoId: respTipo.tipo.id,
+        tamanho: tamanho.trim() || null,
+        preco: precoNum,
+        quantidade: 1,
+        tipoMovimento: 'entrada_manual',
+      })
+      if (respEntrada.erro || !respEntrada.itemId) return { erro: respEntrada.erro ?? 'Não foi possível lançar a peça.' }
 
-    const respEntrada = await entradaManual({
-      marcaId: respMarca.marca.id,
-      tipoId: respTipo.tipo.id,
-      tamanho: tamanho.trim() || null,
-      preco: precoNum,
-      quantidade: 1,
-      tipoMovimento: 'entrada_manual',
-    })
-    setEnviando(false)
-
-    if (respEntrada.erro || !respEntrada.itemId) {
-      setErro(respEntrada.erro ?? 'Não foi possível lançar a peça.')
-      return
-    }
-
-    onAdicionada({
-      id: respEntrada.itemId,
-      marca: respMarca.marca.nome,
-      tipo: respTipo.tipo.nome,
-      modelo: null,
-      tamanho: tamanho.trim() || null,
-      preco: precoNum,
-      saldo: 1,
+      onAdicionada({
+        id: respEntrada.itemId,
+        marca: respMarca.marca.nome,
+        tipo: respTipo.tipo.nome,
+        modelo: null,
+        tamanho: tamanho.trim() || null,
+        preco: precoNum,
+        saldo: 1,
+      })
     })
   }
 
@@ -1012,9 +982,9 @@ function TelaPecaAvulsa({
             placeholder="0,00"
           />
         </div>
-        {erro && <AvisoErro mensagem={erro} />}
-        <button className="botao" disabled={enviando} onClick={cadastrarEVender}>
-          {enviando ? 'Cadastrando…' : 'Cadastrar e vender'}
+        {envio.erro && <AvisoErro mensagem={envio.erro} />}
+        <button className="botao" disabled={envio.enviando} onClick={cadastrarEVender}>
+          {envio.enviando ? 'Cadastrando…' : 'Cadastrar e vender'}
         </button>
       </div>
     </div>

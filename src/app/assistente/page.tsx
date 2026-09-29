@@ -9,6 +9,7 @@ import { aplicarProposta, desfazerOperacao } from '@/actions/assistente'
 import { conversar } from '@/lib/assistente/cliente'
 import type { Mensagem, Proposta } from '@/lib/assistente/tipos'
 import { CartaoProposta } from './CartaoProposta'
+import { useEnvio } from '@/lib/useEnvio'
 
 type Bloco =
   | { tipo: 'mensagem'; mensagem: Mensagem }
@@ -18,8 +19,14 @@ export default function PaginaAssistente() {
   const router = useRouter()
   const [blocos, setBlocos] = useState<Bloco[]>([])
   const [texto, setTexto] = useState('')
-  const [pensando, setPensando] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
+  // Esta frase já escondeu um problema por dias: enquanto a conversa era uma
+  // server action, a função do Netlify morria aos 10s e TODA conversa caía na
+  // falha de rede, dizendo "verifique a conexão" para quem estava com a conexão
+  // boa. Na Edge Function do Supabase (150s), cair ali voltou a significar o que
+  // a frase diz.
+  const { erro, enviando: pensando, enviar: aguardarResposta } = useEnvio(
+    'Não deu para falar com o servidor. Verifique a conexão e tente de novo.',
+  )
 
   /**
    * A conversa cresce para baixo e a página não acompanha sozinha: a resposta
@@ -54,38 +61,20 @@ export default function PaginaAssistente() {
     const limpo = pergunta.trim()
     if (!limpo || pensando) return
 
-    setErro(null)
     setTexto('')
     const anterior = historico()
     setBlocos((b) => [...b, { tipo: 'mensagem', mensagem: { papel: 'usuario', texto: limpo } }])
-    setPensando(true)
 
-    try {
-      const r = await conversar(anterior, limpo)
+    const r = await aguardarResposta(() => conversar(anterior, limpo))
+    if (!r) return
 
-      if (r.erro) { setErro(r.erro); return }
-
-      setBlocos((b) => [
-        ...b,
-        { tipo: 'mensagem' as const, mensagem: { papel: 'assistente' as const, texto: r.resposta ?? '' } },
-        ...(r.propostas ?? []).map((proposta) => ({
-          tipo: 'proposta' as const, proposta, pedido: limpo, aplicada: null,
-        })),
-      ])
-    } catch {
-      // Queda de rede ou função fora do ar derrubam a própria chamada, antes de
-      // virar `{ erro }`. Sem este catch a tela ficaria em "Pensando…" para
-      // sempre, sem dizer nada — a pior forma de falhar.
-      //
-      // Esta frase escondeu um problema por dias: enquanto a conversa era uma
-      // server action, a função do Netlify morria aos 10s e TODA conversa caía
-      // aqui, dizendo "verifique a conexão" para quem estava com a conexão boa.
-      // Agora a conversa roda numa Edge Function do Supabase (150s), e cair
-      // aqui voltou a significar o que a frase diz.
-      setErro('Não deu para falar com o servidor. Verifique a conexão e tente de novo.')
-    } finally {
-      setPensando(false)
-    }
+    setBlocos((b) => [
+      ...b,
+      { tipo: 'mensagem' as const, mensagem: { papel: 'assistente' as const, texto: r.resposta ?? '' } },
+      ...(r.propostas ?? []).map((proposta) => ({
+        tipo: 'proposta' as const, proposta, pedido: limpo, aplicada: null,
+      })),
+    ])
   }
 
   async function aplicar(indice: number, ids: string[]): Promise<string | null> {

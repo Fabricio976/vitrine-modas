@@ -13,6 +13,7 @@ import { Topo } from '@/components/Topo'
 import { normalizar } from '@/lib/texto'
 import { plural, flexionar } from '@/lib/plural'
 import { analisarNotas, importarNota, aprenderAlias, type AnaliseNota } from '@/actions/nota'
+import { useEnvio } from '@/lib/useEnvio'
 import { chaveDaPeca, type TamanhoConferencia } from '@/lib/nf/agrupar'
 import { resolverMarca } from '@/lib/estoque/resolver-cadastro'
 import { listarMarcas, listarTipos, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
@@ -85,8 +86,13 @@ export default function PaginaNota() {
   const [tiposNovos, setTiposNovos] = useState<TipoPeca[]>([])
 
   const [arquivos, setArquivos] = useState<File[]>([])
-  const [analisando, setAnalisando] = useState(false)
-  const [erroUpload, setErroUpload] = useState<string | null>(null)
+  // A leitura roda numa server action do Netlify, que morre aos 10s: com a IA
+  // lendo um PDF difícil, "verifique a conexão" mandaria procurar o problema no
+  // lugar errado — o engano que já escondeu um defeito da conversa por dias.
+  const leitura = useEnvio(
+    'A leitura não voltou do servidor — a conexão caiu ou passou do tempo limite. '
+    + 'Tente com um arquivo por vez; se repetir, lance a mercadoria manualmente.',
+  )
 
   const [fila, setFila] = useState<AnaliseNota[]>([])
   const [indice, setIndice] = useState(0)
@@ -95,8 +101,7 @@ export default function PaginaNota() {
   const [marcaTexto, setMarcaTexto] = useState('')
   const [marcaConfirmada, setMarcaConfirmada] = useState(false)
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
   const [margem, setMargem] = useState('')
   const [impostoManual, setImpostoManual] = useState('')
   const [limiarPreco, setLimiarPreco] = useState('')
@@ -124,7 +129,7 @@ export default function PaginaNota() {
   )
 
   function carregarNaTela(a: AnaliseNota) {
-    setErro(null)
+    envio.setErro(null)
     setSugestaoMarca(null)
     setMarcaConfirmada(false)
     setMarcaId(a.marcaId)
@@ -170,16 +175,14 @@ export default function PaginaNota() {
 
   async function ler() {
     if (arquivos.length === 0) return
-    setErroUpload(null)
-    setAnalisando(true)
 
     const fd = new FormData()
     arquivos.forEach((a) => fd.append('arquivos', a))
-    const r = await analisarNotas(fd)
-    setAnalisando(false)
+    const r = await leitura.enviar(() => analisarNotas(fd))
+    if (!r) return
 
-    if (r.erro || !r.analises?.length) {
-      setErroUpload(r.erro ?? 'Não foi possível ler as notas.')
+    if (!r.analises?.length) {
+      leitura.setErro('Não foi possível ler as notas.')
       return
     }
 
@@ -228,54 +231,52 @@ export default function PaginaNota() {
   }
 
   async function tentarResolverMarca(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
-    setErro(null)
     if (!marcaTexto.trim()) {
-      setErro('Informe a marca.')
+      envio.setErro('Informe a marca.')
       return
     }
-    setEnviando(true)
 
-    const resolucao = await resolverMarca(marcaTexto, marcas, {
-      forcarNova: opts?.forcarNovaMarca,
-      escolhida: opts?.sugestaoEscolhida,
+    await envio.enviar(async () => {
+      const resolucao = await resolverMarca(marcaTexto, marcas, {
+        forcarNova: opts?.forcarNovaMarca,
+        escolhida: opts?.sugestaoEscolhida,
+      })
+      if (resolucao.estado === 'sugestao') {
+        setSugestaoMarca(resolucao.sugestao)
+        return
+      }
+      if (resolucao.estado === 'erro') return resolucao
+
+      if (resolucao.criada) {
+        // O wizard segue com a marca recém-criada antes do SWR revalidar.
+        setMarcasNovas((atual) => [...atual, resolucao.marca])
+        invalidarCatalogo()
+      }
+
+      setSugestaoMarca(null)
+      setMarcaTexto(resolucao.marca.nome)
+      setMarcaId(resolucao.marca.id)
+      setMarcaConfirmada(true)
     })
-    setEnviando(false)
-
-    if (resolucao.estado !== 'ok') {
-      if (resolucao.estado === 'sugestao') setSugestaoMarca(resolucao.sugestao)
-      else setErro(resolucao.erro)
-      return
-    }
-
-    if (resolucao.criada) {
-      // O wizard segue com a marca recém-criada antes do SWR revalidar.
-      setMarcasNovas((atual) => [...atual, resolucao.marca])
-      invalidarCatalogo()
-    }
-
-    setSugestaoMarca(null)
-    setMarcaTexto(resolucao.marca.nome)
-    setMarcaId(resolucao.marca.id)
-    setMarcaConfirmada(true)
   }
 
   async function confirmar() {
     const selecionadas = linhas.filter((l) => l.selecionada)
 
     if (selecionadas.length === 0) {
-      setErro('Selecione ao menos uma peça para lançar agora.')
+      envio.setErro('Selecione ao menos uma peça para lançar agora.')
       return
     }
     if (!marcaId) {
-      setErro('Escolha a marca.')
+      envio.setErro('Escolha a marca.')
       return
     }
     if (selecionadas.some((l) => !l.tipoId && !l.tipoTexto.trim())) {
-      setErro('Há linhas sem tipo de peça definido.')
+      envio.setErro('Há linhas sem tipo de peça definido.')
       return
     }
     if (selecionadas.some((l) => l.quantidade <= 0 || l.preco <= 0)) {
-      setErro('Há linhas com quantidade ou preço inválidos.')
+      envio.setErro('Há linhas com quantidade ou preço inválidos.')
       return
     }
 
@@ -283,81 +284,74 @@ export default function PaginaNota() {
     for (const l of selecionadas) {
       const imposto = impostoDaLinha(l.icmsPercentual, impostoManual)
       if (imposto === null) {
-        setErro('Informe o imposto por fora: há linha selecionada sem ICMS na nota.')
+        envio.setErro('Informe o imposto por fora: há linha selecionada sem ICMS na nota.')
         return
       }
       comImposto.push({ ...l, imposto })
     }
 
-    setErro(null)
-    setEnviando(true)
+    await envio.enviar(async () => {
+      // Termos que a nota trouxe e o dicionário não conhecia são resolvidos aqui
+      // cria o tipo se for mesmo novo, acha se o texto já bate com um
+      // existente e ensinados ao dicionário uma vez, para a próxima nota resolver sozinha
+      const resolvidosNesteLote = new Map<string, TipoPeca>()
+      const linhasResolvidas: (LinhaEditavel & { tipoId: string; imposto: number })[] = []
 
-    // Termos que a nota trouxe e o dicionário não conhecia são resolvidos aqui
-    // cria o tipo se for mesmo novo, acha se o texto já bate com um
-    // existente e ensinados ao dicionário uma vez, para a próxima nota resolver sozinha
-    const resolvidosNesteLote = new Map<string, TipoPeca>()
-    const linhasResolvidas: (LinhaEditavel & { tipoId: string; imposto: number })[] = []
-
-    for (const l of comImposto) {
-      if (l.tipoId) {
-        linhasResolvidas.push({ ...l, tipoId: l.tipoId })
-        continue
-      }
-
-      const chaveTermo = normalizar(l.tipoTexto)
-      let tipoResolvido = resolvidosNesteLote.get(chaveTermo)
-
-      if (!tipoResolvido) {
-        const resp = await acharOuCriarTipo(l.tipoTexto)
-        if (resp.erro || !resp.tipo) {
-          setEnviando(false)
-          setErro(resp.erro ?? 'Não foi possível cadastrar o tipo de peça.')
-          return
+      for (const l of comImposto) {
+        if (l.tipoId) {
+          linhasResolvidas.push({ ...l, tipoId: l.tipoId })
+          continue
         }
-        tipoResolvido = resp.tipo
-        resolvidosNesteLote.set(chaveTermo, tipoResolvido)
+
+        const chaveTermo = normalizar(l.tipoTexto)
+        let tipoResolvido = resolvidosNesteLote.get(chaveTermo)
+
+        if (!tipoResolvido) {
+          const resp = await acharOuCriarTipo(l.tipoTexto)
+          if (resp.erro || !resp.tipo) return { erro: resp.erro ?? 'Não foi possível cadastrar o tipo de peça.' }
+          tipoResolvido = resp.tipo
+          resolvidosNesteLote.set(chaveTermo, tipoResolvido)
+        }
+
+        if (l.tipoEraDesconhecido && l.termoTipo) {
+          const alias = await aprenderAlias(tipoResolvido.id, l.termoTipo)
+          if (alias.erro) return alias
+        }
+        linhasResolvidas.push({ ...l, tipoId: tipoResolvido.id })
       }
 
-      if (l.tipoEraDesconhecido && l.termoTipo) await aprenderAlias(tipoResolvido.id, l.termoTipo)
-      linhasResolvidas.push({ ...l, tipoId: tipoResolvido.id })
-    }
+      if (resolvidosNesteLote.size > 0) {
+        setTiposNovos((atual) => mesclar(atual, [...resolvidosNesteLote.values()]))
+        invalidarCatalogo()
+      }
 
-    if (resolvidosNesteLote.size > 0) {
-      setTiposNovos((atual) => mesclar(atual, [...resolvidosNesteLote.values()]))
-      invalidarCatalogo()
-    }
+      const r = await importarNota(
+        marcaId,
+        linhasResolvidas.flatMap((l) =>
+          l.tamanhos.map((t) => ({
+            tipoId: l.tipoId,
+            tamanho: t.tamanho,
+            quantidade: t.quantidade,
+            // Rede de segurança: preço sempre fechado, mesmo que a linha tenha
+            // sido editada à mão sem passar pelo onBlur (ex.: setinha do campo
+            // numérico mexendo em centavos, um clique por fora do teclado).
+            preco: arredondarPreco(l.preco),
+            custo: l.custo ? custoComImposto(l.custo, l.imposto) : null,
+            origem: t.origens.join(' | '),
+            modelo: l.modelo,
+            codigosBarras: t.codigosBarras,
+            codigosIdentificacao: l.codigosIdentificacao,
+            chave: chaveDaPeca(l.chave, t.tamanho),
+          })),
+        ),
+        analise?.cabecalho.chaveAcesso ?? null,
+        analise?.cabecalho.cnpj ?? null,
+      )
+      if (r.erro) return r
 
-    const r = await importarNota(
-      marcaId,
-      linhasResolvidas.flatMap((l) =>
-        l.tamanhos.map((t) => ({
-          tipoId: l.tipoId,
-          tamanho: t.tamanho,
-          quantidade: t.quantidade,
-          // Rede de segurança: preço sempre fechado, mesmo que a linha tenha
-          // sido editada à mão sem passar pelo onBlur (ex.: setinha do campo
-          // numérico mexendo em centavos, um clique por fora do teclado).
-          preco: arredondarPreco(l.preco),
-          custo: l.custo ? custoComImposto(l.custo, l.imposto) : null,
-          origem: t.origens.join(' | '),
-          modelo: l.modelo,
-          codigosBarras: t.codigosBarras,
-          codigosIdentificacao: l.codigosIdentificacao,
-          chave: chaveDaPeca(l.chave, t.tamanho),
-        })),
-      ),
-      analise?.cabecalho.chaveAcesso ?? null,
-      analise?.cabecalho.cnpj ?? null,
-    )
-
-    setEnviando(false)
-    if (r.erro) {
-      setErro(r.erro)
-      return
-    }
-
-    invalidarEstoque()
-    avancar()
+      invalidarEstoque()
+      avancar()
+    })
   }
 
   if (!analise) {
@@ -400,12 +394,12 @@ export default function PaginaNota() {
             </div>
           )}
 
-          {erroUpload && (
-            <AvisoErro mensagem={erroUpload} />
+          {leitura.erro && (
+            <AvisoErro mensagem={leitura.erro} />
           )}
 
-          <button className="botao" disabled={arquivos.length === 0 || analisando} onClick={ler}>
-            {analisando
+          <button className="botao" disabled={arquivos.length === 0 || leitura.enviando} onClick={ler}>
+            {leitura.enviando
               ? 'Lendo…'
               : arquivos.length === 0
                 ? 'Anexe ao menos uma nota'
@@ -491,14 +485,14 @@ export default function PaginaNota() {
               <div className="flex gap-[9px] mt-[13px]">
                 <button
                   className="botao menor flex-1"
-                  disabled={enviando}
+                  disabled={envio.enviando}
                   onClick={() => tentarResolverMarca({ sugestaoEscolhida: sugestaoMarca })}
                 >
                   Sim, é essa
                 </button>
                 <button
                   className="botao vazado menor flex-1"
-                  disabled={enviando}
+                  disabled={envio.enviando}
                   onClick={() => tentarResolverMarca({ forcarNovaMarca: true })}
                 >
                   Criar nova
@@ -507,13 +501,13 @@ export default function PaginaNota() {
             </div>
           )}
 
-          {erro && (
-            <AvisoErro mensagem={erro} />
+          {envio.erro && (
+            <AvisoErro mensagem={envio.erro} />
           )}
 
           {!sugestaoMarca && (
-            <button className="botao" disabled={enviando} onClick={() => tentarResolverMarca()}>
-              {enviando ? 'Confirmando…' : 'Confirmar marca'}
+            <button className="botao" disabled={envio.enviando} onClick={() => tentarResolverMarca()}>
+              {envio.enviando ? 'Confirmando…' : 'Confirmar marca'}
             </button>
           )}
 
@@ -810,8 +804,8 @@ export default function PaginaNota() {
           </div>
         )}
 
-        {erro && (
-          <AvisoErro mensagem={erro} />
+        {envio.erro && (
+          <AvisoErro mensagem={envio.erro} />
         )}
 
         {selecionadas.length < linhas.length && selecionadas.length > 0 && (
@@ -822,8 +816,8 @@ export default function PaginaNota() {
           </div>
         )}
 
-        <button className="botao" disabled={enviando || selecionadas.length === 0} onClick={confirmar}>
-          {enviando
+        <button className="botao" disabled={envio.enviando || selecionadas.length === 0} onClick={confirmar}>
+          {envio.enviando
             ? 'Importando…'
             : selecionadas.length === 0
               ? 'Selecione ao menos uma peça'

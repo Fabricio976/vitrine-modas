@@ -1,3 +1,5 @@
+import { FinishReason, type GenerateContentResponse } from '@google/genai'
+
 /**
  * Os modelos do Gemini usados no app, em ordem de preferência.
  *
@@ -25,3 +27,25 @@ const MODELO_RESERVA = process.env.GEMINI_MODELO_RESERVA ?? 'gemini-3.5-flash'
 
 export const MODELOS_GEMINI: string[] =
   MODELO_RESERVA === MODELO_GEMINI ? [MODELO_GEMINI] : [MODELO_GEMINI, MODELO_RESERVA]
+
+/**
+ * Por que o modelo não devolveu texto.
+ *
+ * Sem isto, resposta barrada pelo filtro de segurança ou cortada no limite de
+ * tokens virava sucesso vazio — balão em branco no assistente, busca na web
+ * "sem nada a dizer", nota fiscal "sem itens" —, sem rastro na tela nem no log.
+ */
+export function motivoDeRespostaVazia(resposta: GenerateContentResponse): string {
+  const barrado = resposta.promptFeedback?.blockReason
+  if (barrado) {
+    const detalhe = resposta.promptFeedback?.blockReasonMessage ?? ''
+    return `Pedido barrado pelo filtro do modelo (${barrado}). ${detalhe}`.trim()
+  }
+
+  const motivo = resposta.candidates?.[0]?.finishReason
+  if (motivo && motivo !== FinishReason.STOP) {
+    return `Modelo parou sem responder (${motivo}).`
+  }
+
+  return 'Modelo devolveu resposta vazia.'
+}

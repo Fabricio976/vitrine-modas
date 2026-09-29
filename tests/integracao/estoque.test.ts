@@ -186,6 +186,35 @@ describe('editar_item_estoque', () => {
       .from('codigos_identificacao').select('codigo').eq('item_id', alvo!.id)
     expect(codigos!.map((c) => c.codigo)).toEqual(['FUNDE-1'])
   })
+
+  // O log do assistente referencia a peça sem cascade: antes, absorver uma peça
+  // que ele tinha excluído estourava a FK e a edição não saía de jeito nenhum.
+  it('absorve peça excluída pelo assistente, e a exclusão perde o desfazer', async () => {
+    const admin = clienteAdmin()
+    const excluida = await ok(admin.from('itens_estoque').insert({
+      marca_id: marcaId, tipo_id: tipoId, tamanho: 'M', preco_venda: 70, saldo: 2,
+    }).select('id').single())
+    const editada = await ok(admin.from('itens_estoque').insert({
+      marca_id: marcaId, tipo_id: tipoId, tamanho: 'M', preco_venda: 80, saldo: 1,
+    }).select('id').single())
+    registro.itens.push(excluida.id, editada.id)
+
+    const operacaoId = await ok(supabase.rpc('aplicar_exclusao_assistente', {
+      p_item_ids: [excluida.id], p_pedido: 'apaga essa peça', p_resumo: '1 peça',
+    }), 'Exclusão pelo assistente')
+
+    const { error } = await supabase.rpc('editar_item_estoque', {
+      p_item_id: editada.id, p_marca_id: marcaId, p_tipo_id: tipoId, p_tamanho: 'M', p_preco: 70,
+    })
+    expect(error).toBeNull()
+
+    const log = await ok(admin.from('operacoes_assistente_itens').select('item_id').eq('operacao_id', operacaoId))
+    expect(log.length).toBeGreaterThan(0)
+    expect(log.every((l) => l.item_id === editada.id)).toBe(true)
+
+    const { error: erroDesfazer } = await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    expect(erroDesfazer?.message).toMatch(/nao pode ser desfeita/)
+  })
 })
 
 describe('RPCs por peça', () => {

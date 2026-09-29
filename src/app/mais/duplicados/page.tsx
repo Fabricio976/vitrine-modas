@@ -13,6 +13,7 @@ import { EstadoDados } from '@/components/EstadoDados'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { ConfirmacaoDestrutiva } from '@/components/ConfirmacaoDestrutiva'
+import { useEnvio } from '@/lib/useEnvio'
 
 export default function PaginaDuplicados() {
   const router = useRouter()
@@ -60,21 +61,14 @@ function Fundir({
   const [origem, setOrigem] = useState('')
   const [destino, setDestino] = useState('')
   const [confirmando, setConfirmando] = useState(false)
-  const [enviando, setEnviando] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
+  const envio = useEnvio()
 
   const nomeOrigem = itens.find((i) => i.id === origem)?.nome
   const nomeDestino = itens.find((i) => i.id === destino)?.nome
 
   async function executar() {
-    setEnviando(true)
-    setErro(null)
-    const r = await onFundir(origem, destino)
-    setEnviando(false)
-    if (r.erro) {
-      setErro(r.erro)
-      return
-    }
+    const r = await envio.enviar(() => onFundir(origem, destino))
+    if (!r) return
     setOrigem('')
     setDestino('')
     setConfirmando(false)
@@ -134,7 +128,7 @@ function Fundir({
         <ConfirmacaoDestrutiva
           rotuloConfirmar="Confirmar fusão"
           rotuloEmAndamento="Fundindo…"
-          emAndamento={enviando}
+          emAndamento={envio.enviando}
           aoConfirmar={executar}
           aoCancelar={() => setConfirmando(false)}
         >
@@ -144,7 +138,7 @@ function Fundir({
         </ConfirmacaoDestrutiva>
       )}
 
-      {erro && <AvisoErro mensagem={erro} />}
+      {envio.erro && <AvisoErro mensagem={envio.erro} />}
     </div>
   )
 }

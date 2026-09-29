@@ -2,14 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/offline/deposito', () => ({
   lerFila: vi.fn(), removerDaFila: vi.fn(), atualizarNaFila: vi.fn(),
+  contarFila: vi.fn().mockResolvedValue(0), salvarCatalogo: vi.fn(), salvarCodigos: vi.fn(),
+  lerFilaVinculos: vi.fn(), guardarCodigo: vi.fn(), removerVinculoDaFila: vi.fn(),
 }))
 vi.mock('@/lib/supabase/client', () => ({ criarClienteBrowser: vi.fn() }))
 vi.mock('@/lib/cache/invalidar', () => ({ invalidarVendas: vi.fn(), invalidarFiado: vi.fn() }))
 
-import { lerFila, removerDaFila, atualizarNaFila } from '@/lib/offline/deposito'
+import {
+  lerFila, removerDaFila, atualizarNaFila,
+  salvarCatalogo, lerFilaVinculos, guardarCodigo, removerVinculoDaFila,
+} from '@/lib/offline/deposito'
 import { criarClienteBrowser } from '@/lib/supabase/client'
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
-import { sincronizarFila } from '@/lib/offline/sincronizar'
+import {
+  sincronizarFila, sincronizarVinculos, atualizarRetrato, avisoDoRetrato, avisoDosVinculos,
+} from '@/lib/offline/sincronizar'
+import { criarQueryMock, criarClienteMock, type ResultadoSupabase } from '../actions/_supabase-mock'
 import type { VendaNaFila } from '@/lib/offline/fila'
 import { venda } from './_fixtures'
 
@@ -113,5 +121,97 @@ describe('sincronizarFila', () => {
     expect(await sincronizarFila()).toBe(1)
     expect(rpc).not.toHaveBeenCalled()
     expect(removerDaFila).not.toHaveBeenCalled()
+  })
+})
+
+const estoqueCom = (resultado: ResultadoSupabase) => {
+  vi.mocked(criarClienteBrowser).mockReturnValue(criarClienteMock({
+    from: (tabela) => criarQueryMock(tabela === 'itens_estoque' ? resultado : { data: [], error: null }),
+  }) as never)
+}
+
+describe('atualizarRetrato', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  // Com a tela de venda aberta: lançar aqui deixaria a venda presa no "Carregando".
+  it('falha que não é de rede não lança e vai para a tarja', async () => {
+    estoqueCom({ data: null, error: { code: '42703', message: 'column itens_estoque.modelo does not exist' } })
+
+    await expect(atualizarRetrato()).resolves.toBeUndefined()
+    expect(avisoDoRetrato.ler()).toMatch(/modelo does not exist/)
+    expect(salvarCatalogo).not.toHaveBeenCalled()
+  })
+
+  it('retrato atualizado limpa a falha e avisa quem assina', async () => {
+    const ouvinte = vi.fn()
+    const desassinar = avisoDoRetrato.assinar(ouvinte)
+    estoqueCom({ data: [], error: null })
+
+    await atualizarRetrato()
+
+    expect(avisoDoRetrato.ler()).toBeNull()
+    expect(ouvinte).toHaveBeenCalled()
+    expect(salvarCatalogo).toHaveBeenCalled()
+    desassinar()
+  })
+
+  it('sem internet continua sem tarja: o retrato antigo serve', async () => {
+    estoqueCom({ data: [], error: null })
+    await atualizarRetrato()
+    estoqueCom({ data: null, error: { message: 'TypeError: Failed to fetch' } })
+
+    await atualizarRetrato()
+
+    expect(avisoDoRetrato.ler()).toBeNull()
+  })
+})
+
+const vinculo = { id: 'v1', codigo: '7891234567895', itemId: 'item-a', criadoEm: '2026-09-28T12:00:00.000Z' }
+
+function vinculoResponde(resposta: { data: unknown; error: ErroDoBanco | null }) {
+  vi.mocked(lerFilaVinculos).mockResolvedValue([vinculo])
+  // Sem `from`: se o código voltasse a consultar o vínculo oficial por fora,
+  // o teste estouraria em vez de passar.
+  vi.mocked(criarClienteBrowser).mockReturnValue({ rpc: vi.fn().mockResolvedValue(resposta) } as never)
+}
+
+describe('sincronizarVinculos', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('vínculo divergente guarda a peça oficial que o conflito já trouxe, sem nova consulta', async () => {
+    vinculoResponde({ data: { status: 'conflito', item_id_atual: 'item-b' }, error: null })
+
+    expect(await sincronizarVinculos()).toBe(1)
+    expect(guardarCodigo).toHaveBeenCalledWith({ codigo: '7891234567895', itemId: 'item-b' })
+    expect(removerVinculoDaFila).toHaveBeenCalledWith('v1')
+  })
+
+  it('recusa do banco continua na fila e vai para a tarja', async () => {
+    vinculoResponde({ data: null, error: { code: '23503', message: 'item nao encontrado' } })
+
+    await sincronizarVinculos()
+
+    expect(removerVinculoDaFila).not.toHaveBeenCalled()
+    expect(avisoDosVinculos.ler()).toEqual({ quantidade: 1, motivo: 'item nao encontrado' })
+  })
+
+  it('sem conexão não mexe na tarja; a volta que passa limpa pelo banco apaga', async () => {
+    vinculoResponde({ data: null, error: { code: '23503', message: 'item nao encontrado' } })
+    await sincronizarVinculos()
+    vinculoResponde({ data: null, error: { message: 'TypeError: Failed to fetch' } })
+    await sincronizarVinculos()
+    expect(avisoDosVinculos.ler()).not.toBeNull()
+
+    vinculoResponde({ data: { status: 'criado' }, error: null })
+    await sincronizarVinculos()
+
+    expect(avisoDosVinculos.ler()).toBeNull()
   })
 })

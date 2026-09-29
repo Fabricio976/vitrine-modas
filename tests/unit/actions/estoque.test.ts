@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import { listarEstoque } from '@/actions/estoque'
+import { listarEstoque, distribuirTamanhos } from '@/actions/estoque'
 import { criarQueryMock, criarClienteMock, clienteComQuery } from './_supabase-mock'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
@@ -61,5 +61,29 @@ describe('listarEstoque', () => {
 
     expect(query.chamadas).toContainEqual(['eq', 'ativo', true])
     expect(query.chamadas).not.toContainEqual(['gt', 'saldo', 0])
+  })
+})
+
+describe('distribuirTamanhos', () => {
+  // Com o erro descartado, banco fora do ar virava "Item não encontrado" — e a
+  // pessoa ia procurar uma grade que existe.
+  it('falha do banco ao ler a grade não vira "Item não encontrado"', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rpc = vi.fn()
+    clienteMock.mockResolvedValue(
+      criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }), rpc }) as never,
+    )
+
+    const r = await distribuirTamanhos('g1', [{ tamanho: 'M', quantidade: 1 }])
+
+    expect(r).toEqual({ erro: 'Não foi possível distribuir os tamanhos.' })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('grade que não existe continua dizendo que não achou', async () => {
+    const { cliente } = clienteComQuery({ data: null, error: null })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    expect(await distribuirTamanhos('g1', [{ tamanho: 'M', quantidade: 1 }])).toEqual({ erro: 'Item não encontrado.' })
   })
 })

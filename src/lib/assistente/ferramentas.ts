@@ -219,6 +219,48 @@ const ESCRITA: FunctionDeclaration[] = [
 
 export const FERRAMENTAS: FunctionDeclaration[] = [...LEITURA, ...ESCRITA]
 
+type EsquemaParametros = {
+  properties?: Record<string, { type?: string }>
+  required?: string[]
+}
+
+const CONFERE_TIPO: Record<string, (valor: unknown) => boolean> = {
+  string: (v) => typeof v === 'string',
+  number: (v) => typeof v === 'number' && Number.isFinite(v),
+  integer: (v) => Number.isInteger(v),
+  boolean: (v) => typeof v === 'boolean',
+  array: Array.isArray,
+  object: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+}
+
+/**
+ * Confere os argumentos contra o primeiro nível do esquema declarado —
+ * obrigatórios e tipos — antes de qualquer uso.
+ *
+ * A API do Gemini não valida o que o modelo manda: obrigatório pode faltar e
+ * número pode vir como texto. Sem esta checagem, `Number(args.novoSaldo ?? 0)`
+ * transformava a omissão numa proposta de saldo 0, que tira a peça do cadastro.
+ * Lançando, o erro volta ao modelo, que pergunta ou refaz a chamada.
+ */
+export function validarArgumentos(nome: string, args: Record<string, unknown> | undefined): void {
+  const declaracao = FERRAMENTAS.find((f) => f.name === nome)
+  if (!declaracao) throw new Error(`Ferramenta desconhecida: ${nome}`)
+  const esquema = declaracao.parametersJsonSchema as EsquemaParametros
+  const recebidos = args ?? {}
+
+  const problemas = [
+    ...(esquema.required ?? []).filter((campo) => recebidos[campo] == null).map((campo) => `falta ${campo}`),
+    ...Object.entries(recebidos).flatMap(([campo, valor]) => {
+      const tipo = esquema.properties?.[campo]?.type
+      if (!tipo || valor == null) return []
+      const confere = CONFERE_TIPO[tipo]
+      if (!confere) throw new Error(`Esquema de ${nome} usa tipo sem conferência: ${tipo}`)
+      return confere(valor) ? [] : [`${campo} deveria ser ${tipo}`]
+    }),
+  ]
+  if (problemas.length > 0) throw new Error(`Argumentos inválidos para ${nome}: ${problemas.join('; ')}.`)
+}
+
 export function ehEscrita(nome: string): boolean {
   return (NOMES_ESCRITA as readonly string[]).includes(nome)
 }

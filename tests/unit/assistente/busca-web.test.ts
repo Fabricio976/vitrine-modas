@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const generateContent = vi.fn()
 vi.mock('@google/genai', () => ({
   GoogleGenAI: class { models = { generateContent } },
+  FinishReason: { STOP: 'STOP' },
 }))
 
 describe('pesquisarNaWeb', () => {
@@ -58,6 +59,15 @@ describe('pesquisarNaWeb', () => {
 
     const { pesquisarNaWeb } = await import('@/lib/assistente/busca-web')
     await expect(pesquisarNaWeb('x')).rejects.toThrow('429')
+  })
+
+  // Barrada pelo filtro ou cortada, a busca voltava ao modelo como sucesso
+  // vazio — e ele respondia como se a web não tivesse nada a dizer.
+  it('estoura com o motivo quando a busca volta sem texto, em vez de devolver vazio', async () => {
+    generateContent.mockResolvedValue({ text: undefined, promptFeedback: { blockReason: 'SAFETY' }, candidates: [] })
+
+    const { pesquisarNaWeb } = await import('@/lib/assistente/busca-web')
+    await expect(pesquisarNaWeb('x')).rejects.toThrow(/barrado.*SAFETY/)
   })
 
   it('falha explicitamente sem GEMINI_API_KEY', async () => {

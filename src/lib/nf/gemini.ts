@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai'
 import type { ItemNota } from './parser-danfe'
 import type { CabecalhoNota } from './cabecalho'
-import { MODELO_GEMINI } from '@/lib/ia'
+import { MODELO_GEMINI, motivoDeRespostaVazia } from '@/lib/ia'
 
 const ESQUEMA = {
   type: 'object',
@@ -56,6 +56,35 @@ Regras:
   errado aqui entra no estoque como marca errada. Na dúvida, deixe vazio.
 - Se um campo não existir na nota, omita-o em vez de preencher com um palpite.`
 
+const numeroFinito = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+// Mesma régua do parser do XML: item incompleto derruba a leitura inteira.
+// Filtrar ou zerar deixava a nota entrar sem a linha, ou com custo 0 — que some
+// do lucro do mês sem ninguém perceber. A descrição não é aparada: a
+// conferência mostra o texto cru da nota.
+function itemDaIa(i: Record<string, unknown>, posicao: number): ItemNota {
+  const onde = `Item ${posicao + 1} lido pela IA`
+  const descricao = typeof i.descricao === 'string' ? i.descricao : ''
+  if (!descricao.trim()) throw new Error(`${onde}: descrição ausente ou vazia.`)
+  const quantidade = numeroFinito(i.quantidade)
+  if (quantidade === null || quantidade <= 0) throw new Error(`${onde}: quantidade inválida ou ausente.`)
+  const valorUnitario = numeroFinito(i.valorUnitario)
+  if (valorUnitario === null) throw new Error(`${onde}: valor unitário inválido ou ausente.`)
+  const valorTotal = numeroFinito(i.valorTotal)
+  if (valorTotal === null) throw new Error(`${onde}: valor total inválido ou ausente.`)
+
+  return {
+    descricao,
+    quantidade,
+    valorUnitario,
+    valorTotal,
+    codigoProduto: i.codigoProduto ? String(i.codigoProduto) : null,
+    ncm: i.ncm ? String(i.ncm) : null,
+    codigoBarras: null,
+    icmsPercentual: null,
+  }
+}
+
 /**
  * Caminho de exceção: só roda quando o parser determinístico não reconhece o
  * layout. O esquema fixo é o que torna isso seguro de consumir — venha o
@@ -82,7 +111,10 @@ export async function extrairComGemini(
     config: { responseMimeType: 'application/json', responseSchema: ESQUEMA },
   })
 
-  const bruto = JSON.parse(resposta.text ?? '{}')
+  const texto = resposta.text
+  if (!texto) throw new Error(motivoDeRespostaVazia(resposta))
+  const bruto = JSON.parse(texto)
+  if (!Array.isArray(bruto.itens)) throw new Error('Leitura por IA sem a lista de itens.')
 
   return {
     cabecalho: {
@@ -93,15 +125,6 @@ export async function extrairComGemini(
       marcaConfiavel: bruto.marcaVeioDoEmail === true && Boolean(bruto.marcaSugerida),
       valorTotal: typeof bruto.valorTotal === 'number' ? bruto.valorTotal : null,
     },
-    itens: (bruto.itens ?? []).map((i: Record<string, unknown>) => ({
-      descricao: String(i.descricao ?? ''),
-      quantidade: Number(i.quantidade ?? 0),
-      valorUnitario: Number(i.valorUnitario ?? 0),
-      valorTotal: Number(i.valorTotal ?? 0),
-      codigoProduto: i.codigoProduto ? String(i.codigoProduto) : null,
-      ncm: i.ncm ? String(i.ncm) : null,
-      codigoBarras: null,
-      icmsPercentual: null,
-    })).filter((i: ItemNota) => i.descricao && i.quantidade > 0),
+    itens: bruto.itens.map(itemDaIa),
   }
 }

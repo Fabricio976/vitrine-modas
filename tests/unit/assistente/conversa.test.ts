@@ -16,6 +16,14 @@ const linha = (over = {}) => ({
   tamanho: 'M', preco: 160, saldo: 2, pendenteTamanho: false, codigos: [], ...over,
 })
 
+// Como o SDK de verdade responde: o getter `functionCalls` lê as parts de
+// candidates[0].content, então chamada de ferramenta sem esse content não existe.
+const chamou = (...chamadas: { name: string; args?: Record<string, unknown>; id?: string }[]) => ({
+  functionCalls: chamadas,
+  candidates: [{ content: { role: 'model', parts: chamadas.map((functionCall) => ({ functionCall })) } }],
+  text: '',
+})
+
 describe('conversarComGemini', () => {
   let dados: FonteDeDados
 
@@ -34,9 +42,7 @@ describe('conversarComGemini', () => {
 
   it('executa a ferramenta de leitura e devolve a resposta final', async () => {
     generateContent
-      .mockResolvedValueOnce({
-        functionCalls: [{ name: 'buscar_pecas', args: { marca: 'Maresia' } }], text: '',
-      })
+      .mockResolvedValueOnce(chamou({ name: 'buscar_pecas', args: { marca: 'Maresia' } }))
       .mockResolvedValueOnce({ functionCalls: [], text: 'Achei 3 peças da Maresia.' })
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
@@ -52,7 +58,7 @@ describe('conversarComGemini', () => {
   // não pode acontecer é virar "tudo certo" silencioso.
   it('devolve o erro da ferramenta ao modelo em vez de abortar a conversa', async () => {
     generateContent
-      .mockResolvedValueOnce({ functionCalls: [{ name: 'buscar_pecas', args: {} }], text: '' })
+      .mockResolvedValueOnce(chamou({ name: 'buscar_pecas', args: {} }))
       .mockResolvedValueOnce({ functionCalls: [], text: 'Não consegui ler o estoque agora.' })
     vi.mocked(executarLeitura).mockRejectedValue(
       new Error('Não foi possível carregar o estoque.'),
@@ -75,13 +81,10 @@ describe('conversarComGemini', () => {
 
   it('ferramenta de escrita vira proposta e NÃO é executada', async () => {
     generateContent
-      .mockResolvedValueOnce({
-        functionCalls: [{
-          name: 'propor_edicao_cadastro',
-          args: { itemIds: ['i1'], tipoId: 't2', tipoNome: 'Boardshorts' },
-        }],
-        text: '',
-      })
+      .mockResolvedValueOnce(chamou({
+        name: 'propor_edicao_cadastro',
+        args: { itemIds: ['i1'], tipoId: 't2', tipoNome: 'Boardshorts' },
+      }))
       .mockResolvedValueOnce({ functionCalls: [], text: 'Preparei a mudança, confirme abaixo.' })
 
     const { conversarComGemini } = await import('@/lib/assistente/conversa')
@@ -142,13 +145,10 @@ describe('conversarComGemini', () => {
   // indistinguíveis pelo nome e o modelo pode cruzar os dois resultados.
   it('casa cada resposta de ferramenta com o id da chamada', async () => {
     generateContent
-      .mockResolvedValueOnce({
-        functionCalls: [
-          { id: 'c1', name: 'buscar_pecas', args: { marca: 'Maresia' } },
-          { id: 'c2', name: 'buscar_pecas', args: { marca: 'Hang Loose' } },
-        ],
-        text: '',
-      })
+      .mockResolvedValueOnce(chamou(
+        { id: 'c1', name: 'buscar_pecas', args: { marca: 'Maresia' } },
+        { id: 'c2', name: 'buscar_pecas', args: { marca: 'Hang Loose' } },
+      ))
       .mockResolvedValueOnce({ functionCalls: [], text: 'achei' })
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
@@ -186,9 +186,7 @@ describe('conversarComGemini', () => {
   })
 
   it('para no teto de iterações em vez de rodar para sempre', async () => {
-    generateContent.mockResolvedValue({
-      functionCalls: [{ name: 'buscar_pecas', args: {} }], text: '',
-    })
+    generateContent.mockResolvedValue(chamou({ name: 'buscar_pecas', args: {} }))
     vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
 
     const { conversarComGemini, MAX_ITERACOES } = await import('@/lib/assistente/conversa')
@@ -196,6 +194,18 @@ describe('conversarComGemini', () => {
 
     expect(generateContent).toHaveBeenCalledTimes(MAX_ITERACOES)
     expect(r.resposta).toMatch(/não consegui concluir/i)
+  })
+
+  // Resposta crua de propósito: é o estado que o SDK não produz. Remontar o
+  // turno à mão perderia a assinatura de raciocínio e o próximo turno voltaria 400.
+  it('estoura quando o modelo pede ferramenta sem devolver o turno, em vez de remontá-lo', async () => {
+    generateContent
+      .mockResolvedValueOnce({ functionCalls: [{ name: 'buscar_pecas', args: {} }], candidates: [], text: '' })
+      .mockResolvedValueOnce({ functionCalls: [], text: 'ok' })
+    vi.mocked(executarLeitura).mockResolvedValue({ pecas: [] })
+
+    const { conversarComGemini } = await import('@/lib/assistente/conversa')
+    await expect(conversarComGemini([], 'x', dados)).rejects.toThrow(/turno/)
   })
 
   it('propaga falha da API do Gemini', async () => {
@@ -318,7 +328,7 @@ describe('conversarComGemini', () => {
 // a ferramenta deu ao modelo (onde aparece o `error` quando a proposta é recusada).
 async function propor(dados: FonteDeDados, nome: string, args: Record<string, unknown>) {
   generateContent
-    .mockResolvedValueOnce({ functionCalls: [{ name: nome, args }], text: '' })
+    .mockResolvedValueOnce(chamou({ name: nome, args }))
     .mockResolvedValueOnce({ functionCalls: [], text: 'ok' })
 
   const { conversarComGemini } = await import('@/lib/assistente/conversa')
@@ -410,5 +420,32 @@ describe('montagem da proposta a partir da ferramenta', () => {
 
     expect(propostas).toEqual([])
     expect(resposta.error).toContain('cor')
+  })
+
+  // O esquema diz que novoSaldo é obrigatório, mas a API não confere: sem a
+  // checagem, a omissão virava proposta de saldo 0 — que tira a peça do cadastro.
+  it('falta de argumento obrigatório volta como erro para o modelo, sem proposta', async () => {
+    const { propostas, resposta } = await propor(dados, 'propor_ajuste_saldo', { itemIds: ['i1'] })
+
+    expect(propostas).toEqual([])
+    expect(resposta.error).toMatch(/falta novoSaldo/)
+  })
+
+  it('argumento com tipo fora do esquema volta como erro, em vez de virar NaN na proposta', async () => {
+    const { propostas, resposta } = await propor(dados, 'propor_ajuste_saldo', {
+      itemIds: ['i1'], novoSaldo: 'cinco',
+    })
+
+    expect(propostas).toEqual([])
+    expect(resposta.error).toMatch(/novoSaldo deveria ser integer/)
+  })
+
+  it('ferramenta de leitura também é conferida, antes de executar', async () => {
+    vi.mocked(executarLeitura).mockClear()
+
+    const { resposta } = await propor(dados, 'pesquisar_na_web', {})
+
+    expect(executarLeitura).not.toHaveBeenCalled()
+    expect(resposta.error).toMatch(/falta consulta/)
   })
 })

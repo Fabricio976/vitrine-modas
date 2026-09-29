@@ -216,4 +216,45 @@ describe('importar_nota', () => {
     expect(item!.modelo).toBe('SURF REPUBLIC')
     expect(item!.saldo).toBe(2)
   })
+
+  // O vínculo CNPJ → marca entrava por um update à parte, com o erro descartado:
+  // a nota importava e a próxima do emitente não reconhecia a marca.
+  it('grava o CNPJ livre na marca dentro da importação, sem tomar o de outra marca', async () => {
+    const a = await criarMarcaETipo(supabase, registro)
+    const b = await criarMarcaETipo(supabase, registro)
+    const cnpj = `teste-${crypto.randomUUID()}`
+    const linha = (tipoId: string) => [
+      { tipo_id: tipoId, tamanho: 'M', quantidade: 1, preco: 50, custo: 20, origem: 'TESTE CNPJ M' },
+    ]
+
+    await ok(supabase.rpc('importar_nota', {
+      p_marca_id: a.marcaId, p_nf_chave: null, p_linhas: linha(a.tipoId), p_cnpj_emitente: cnpj,
+    }), 'Primeira nota')
+    // Mesmo emitente importado noutra marca (ele vende mais de uma): conclui, e o CNPJ fica com a primeira.
+    const segunda = await supabase.rpc('importar_nota', {
+      p_marca_id: b.marcaId, p_nf_chave: null, p_linhas: linha(b.tipoId), p_cnpj_emitente: cnpj,
+    })
+    await registrarItensDaMarca(supabase, registro, a.marcaId)
+    await registrarItensDaMarca(supabase, registro, b.marcaId)
+
+    expect(segunda.error).toBeNull()
+    const marcas = await ok(supabase.from('marcas').select('id, cnpj_emitente').in('id', [a.marcaId, b.marcaId]))
+    expect(marcas.find((m) => m.id === a.marcaId)!.cnpj_emitente).toBe(cnpj)
+    expect(marcas.find((m) => m.id === b.marcaId)!.cnpj_emitente).toBeNull()
+  })
+
+  // O parser do XML devolve '' quando o campo do CNPJ não tem dígito: gravar
+  // isso prenderia a marca, e nenhum CNPJ de verdade entraria depois nela.
+  it('CNPJ vazio não é gravado na marca', async () => {
+    const { marcaId, tipoId } = await criarMarcaETipo(supabase, registro)
+
+    await ok(supabase.rpc('importar_nota', {
+      p_marca_id: marcaId, p_nf_chave: null, p_cnpj_emitente: '',
+      p_linhas: [{ tipo_id: tipoId, tamanho: 'M', quantidade: 1, preco: 50, custo: 20, origem: 'TESTE CNPJ VAZIO M' }],
+    }), 'Nota com CNPJ vazio')
+    await registrarItensDaMarca(supabase, registro, marcaId)
+
+    const marca = await ok(supabase.from('marcas').select('cnpj_emitente').eq('id', marcaId).single())
+    expect(marca.cnpj_emitente).toBeNull()
+  })
 })

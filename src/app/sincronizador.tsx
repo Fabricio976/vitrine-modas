@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { atualizarRetrato, sincronizarFila, sincronizarVinculos } from '@/lib/offline/sincronizar'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  atualizarRetrato, sincronizarFila, sincronizarVinculos, avisoDoRetrato, avisoDosVinculos,
+} from '@/lib/offline/sincronizar'
 import { contarFila } from '@/lib/offline/deposito'
 import { aguardarSessao } from '@/lib/sessao/portao'
 import { flexionar } from '@/lib/plural'
@@ -10,13 +12,21 @@ export function SincronizadorOffline() {
   const [pendentes, setPendentes] = useState(0)
   const [vinculosDivergentes, setVinculosDivergentes] = useState(0)
   const [online, setOnline] = useState(true)
+  const falhaDoRetrato = useSyncExternalStore(avisoDoRetrato.assinar, avisoDoRetrato.ler, () => null)
+  const recusaDosVinculos = useSyncExternalStore(avisoDosVinculos.assinar, avisoDosVinculos.ler, () => null)
+  const [falhaDoOffline, setFalhaDoOffline] = useState<string | null>(null)
 
   useEffect(() => {
     let vivo = true
 
     if ('serviceWorker' in navigator) {
       if (process.env.NODE_ENV === 'production') {
-        navigator.serviceWorker.register('/sw.js').catch(() => {})
+        navigator.serviceWorker.register('/sw.js').catch((e: unknown) => {
+          // Sem service worker o app não abre sem internet, e nada mais na tela
+          // denuncia isso.
+          console.error('service worker:', e)
+          if (vivo) setFalhaDoOffline(String(e))
+        })
       } else {
         // Em dev o service worker so atrapalha: serve build velho. Some com
         // ele e recarrega a pagina uma vez.
@@ -70,7 +80,10 @@ export function SincronizadorOffline() {
     }
   }, [])
 
-  if (pendentes === 0 && online && vinculosDivergentes === 0) return null
+  if (
+    pendentes === 0 && online && vinculosDivergentes === 0
+    && !falhaDoRetrato && !recusaDosVinculos && !falhaDoOffline
+  ) return null
 
   return (
     <>
@@ -86,6 +99,18 @@ export function SincronizadorOffline() {
           {vinculosDivergentes} {flexionar(vinculosDivergentes, 'código bipado', 'códigos bipados')} offline
           {' '}não bateu com a nota — confira em Estoque
         </div>
+      )}
+      {recusaDosVinculos && (
+        <div role="alert" className="tarja-offline">
+          {recusaDosVinculos.quantidade} {flexionar(recusaDosVinculos.quantidade, 'código bipado', 'códigos bipados')}
+          {' '}não {flexionar(recusaDosVinculos.quantidade, 'sincronizou', 'sincronizaram')}: {recusaDosVinculos.motivo}
+        </div>
+      )}
+      {falhaDoRetrato && (
+        <div role="alert" className="tarja-offline">Estoque deste celular desatualizado: {falhaDoRetrato}</div>
+      )}
+      {falhaDoOffline && (
+        <div role="alert" className="tarja-offline">Modo sem internet desligado neste celular: {falhaDoOffline}</div>
       )}
     </>
   )

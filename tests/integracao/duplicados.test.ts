@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro, type RegistroDeTeste } from './setup'
+import { clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro, ok, type RegistroDeTeste } from './setup'
 
 async function criarMarca(supabase: SupabaseClient, registro: RegistroDeTeste, prefixo: string) {
   const sufixo = crypto.randomUUID().slice(0, 8)
@@ -125,6 +125,32 @@ describe('fundir_marcas', () => {
     const { data: movimentoMigrado } = await supabase
       .from('movimentos_estoque').select('item_id').eq('item_id', itemOrigem)
     expect(movimentoMigrado).toHaveLength(1)
+  })
+
+  // Mesmo buraco da edição: o colapso apaga a linha absorvida, e o log do
+  // assistente segurava a FK.
+  it('colapso com peça ajustada pelo assistente conclui, e o ajuste perde o desfazer', async () => {
+    const origem = await criarMarca(supabase, registro, 'FusaoAssistOrigem')
+    const destino = await criarMarca(supabase, registro, 'FusaoAssistDestino')
+    const tipo = await criarTipo(supabase, registro, 'FusaoAssistTipo')
+    // O colapso mantém a linha mais antiga: a do destino nasce primeiro, a da origem é absorvida.
+    const sobrevivente = await criarItem(registro, destino, tipo.id, { tamanho: 'P', preco: 49.9, saldo: 1 })
+    const absorvida = await criarItem(registro, origem, tipo.id, { tamanho: 'P', preco: 49.9, saldo: 2 })
+
+    const operacaoId = await ok(supabase.rpc('aplicar_ajuste_saldo_assistente', {
+      p_itens: [{ item_id: absorvida, novo_saldo: 3, saldo_visto: 2 }],
+      p_pedido: 'chegou mais uma', p_resumo: '2 → 3',
+    }), 'Ajuste pelo assistente')
+
+    const { error } = await supabase.rpc('fundir_marcas', { p_origem: origem, p_destino: destino })
+    expect(error).toBeNull()
+
+    const log = await ok(clienteAdmin().from('operacoes_assistente_itens').select('item_id').eq('operacao_id', operacaoId))
+    expect(log.length).toBeGreaterThan(0)
+    expect(log.every((l) => l.item_id === sobrevivente)).toBe(true)
+
+    const { error: erroDesfazer } = await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    expect(erroDesfazer?.message).toMatch(/nao pode ser desfeita/)
   })
 
   it('recusa origem igual a destino', async () => {

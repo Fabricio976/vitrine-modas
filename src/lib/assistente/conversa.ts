@@ -1,8 +1,5 @@
-import {
-  FinishReason, GoogleGenAI,
-  type Content, type FunctionCall, type GenerateContentResponse,
-} from '@google/genai'
-import { FERRAMENTAS, ehEscrita } from './ferramentas.ts'
+import { GoogleGenAI, type Content, type FunctionCall } from '@google/genai'
+import { FERRAMENTAS, ehEscrita, validarArgumentos } from './ferramentas.ts'
 import { executarLeitura } from './leitura.ts'
 import type { FonteDeDados } from './fonte-dados.ts'
 import {
@@ -12,7 +9,7 @@ import {
 } from './proposta.ts'
 import type { Mensagem, Proposta } from './tipos.ts'
 import { classificarFalha, ehIndisponibilidade, NenhumModeloRespondeu } from './falhas.ts'
-import { MODELOS_GEMINI } from '@/lib/ia.ts'
+import { MODELOS_GEMINI, motivoDeRespostaVazia } from '@/lib/ia.ts'
 
 /**
  * Teto de idas ao modelo por mensagem. Existe para o loop não rodar para
@@ -109,20 +106,20 @@ async function montarProposta(
 
   if (nome === 'propor_desfazer') {
     return montarPropostaDesfazer({
-      operacaoId: String(args.operacaoId ?? ''),
+      operacaoId: String(args.operacaoId),
       resumo: String(args.resumo ?? 'operação anterior'),
     })
   }
 
   if (nome === 'propor_entrada') {
     return montarPropostaEntrada({
-      marcaId: String(args.marcaId ?? ''),
-      tipoId: String(args.tipoId ?? ''),
+      marcaId: String(args.marcaId),
+      tipoId: String(args.tipoId),
       marcaNome: String(args.marcaNome ?? ''),
       tipoNome: String(args.tipoNome ?? ''),
       tamanho: args.tamanho ? String(args.tamanho) : null,
-      preco: Number(args.preco ?? 0),
-      quantidade: Number(args.quantidade ?? 0),
+      preco: Number(args.preco),
+      quantidade: Number(args.quantidade),
     })
   }
 
@@ -131,7 +128,7 @@ async function montarProposta(
     // custo, ou que um dia entrou por nota, não pode receber estimativa. Filtrar
     // aqui faz a regra valer mesmo que o modelo mande id que não devia.
     const candidatas = await dados.listarPecasSemCusto()
-    const escolhidos: string[] = Array.isArray(args.itemIds) ? (args.itemIds as string[]) : []
+    const escolhidos = args.itemIds as string[]
 
     return montarPropostaCustoEstimado({
       itens: candidatas.filter((p) => escolhidos.includes(p.itemId)),
@@ -145,7 +142,7 @@ async function montarProposta(
     // vai ser aplicado, então vem do cadastro — o que o modelo escreveu podia
     // anunciar uma marca e juntar outra. Alvo ou id que não existe vira erro
     // para o modelo, nunca um palpite (antes, alvo inválido virava "marca").
-    const alvo = String(args.alvo ?? '')
+    const alvo = String(args.alvo)
     if (alvo !== 'marca' && alvo !== 'tipo') {
       throw new Error(`Alvo de fusão desconhecido: "${alvo}". Use "marca" ou "tipo".`)
     }
@@ -159,8 +156,8 @@ async function montarProposta(
     }
 
     const estoque = await dados.listarEstoque()
-    const origemId = String(args.origemId ?? '')
-    const destinoId = String(args.destinoId ?? '')
+    const origemId = String(args.origemId)
+    const destinoId = String(args.destinoId)
     const afetadas = estoque.filter(
       (i) => (alvo === 'marca' ? i.marcaId : i.tipoId) === origemId,
     ).length
@@ -194,45 +191,23 @@ async function montarProposta(
       })
 
     case 'propor_ajuste_saldo':
-      return montarPropostaSaldo({ itens: alvos, novoSaldo: Number(args.novoSaldo ?? 0) })
+      return montarPropostaSaldo({ itens: alvos, novoSaldo: Number(args.novoSaldo) })
 
     case 'propor_exclusao':
       return montarPropostaExclusao({ itens: alvos })
 
     case 'propor_distribuicao': {
-      const item = estoque.find((i) => i.id === String(args.itemId ?? ''))
+      const item = estoque.find((i) => i.id === String(args.itemId))
       if (!item) throw new Error('Peça não encontrada para distribuir.')
       return montarPropostaDistribuicao({
         item,
-        distribuicao: (args.distribuicao ?? []) as { tamanho: string; quantidade: number }[],
+        distribuicao: args.distribuicao as { tamanho: string; quantidade: number }[],
       })
     }
 
     default:
       throw new Error(`Ferramenta de escrita desconhecida: ${nome}`)
   }
-}
-
-/**
- * Por que o modelo não devolveu nem texto nem chamada de ferramenta.
- *
- * Sem isto, resposta barrada pelo filtro de segurança ou cortada no limite de
- * tokens chegava à tela como balão vazio: a pessoa via o assistente "responder"
- * nada e não sobrava rastro nem na tela nem no log.
- */
-function motivoDeRespostaVazia(resposta: GenerateContentResponse): string {
-  const barrado = resposta.promptFeedback?.blockReason
-  if (barrado) {
-    const detalhe = resposta.promptFeedback?.blockReasonMessage ?? ''
-    return `Pedido barrado pelo filtro do modelo (${barrado}). ${detalhe}`.trim()
-  }
-
-  const motivo = resposta.candidates?.[0]?.finishReason
-  if (motivo && motivo !== FinishReason.STOP) {
-    return `Modelo parou sem responder (${motivo}).`
-  }
-
-  return 'Modelo devolveu resposta vazia.'
 }
 
 /**
@@ -336,13 +311,12 @@ async function umaConversa(
 
     // Devolver o content do jeito que veio, sem remontar: os modelos que
     // raciocinam assinam cada functionCall (`thoughtSignature`), e a API recusa
-    // o turno seguinte com 400 quando a assinatura não volta. Reconstruir
-    // `{ functionCall: { name, args } }` à mão perdia exatamente esse campo.
+    // o turno seguinte com 400 quando a assinatura não volta. `functionCalls`
+    // sai deste mesmo content, então faltar aqui é resposta fora do contrato do
+    // SDK — e remontar `{ functionCall: { name, args } }` à mão não é saída.
     const conteudoDoModelo = resposta.candidates?.[0]?.content
-    contents.push(conteudoDoModelo ?? {
-      role: 'model',
-      parts: chamadas.map((c) => ({ functionCall: { name: c.name, args: c.args } })),
-    })
+    if (!conteudoDoModelo) throw new Error('Modelo pediu ferramenta sem devolver o turno da conversa.')
+    contents.push(conteudoDoModelo)
 
     const respostasDeFerramenta = []
     for (const chamada of chamadas) {
@@ -353,6 +327,7 @@ async function umaConversa(
       let resultado: Record<string, unknown>
 
       try {
+        validarArgumentos(nome, chamada.args)
         if (ehEscrita(nome)) {
           const proposta = await montarProposta(chamada, dados)
           propostas.push(proposta)

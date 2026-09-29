@@ -230,13 +230,20 @@ export async function distribuirTamanhos(
   const total = distribuicao.reduce((s, d) => s + d.quantidade, 0)
   if (total <= 0) return { erro: 'Informe ao menos uma peça.' }
 
+  const FALHA = 'Não foi possível distribuir os tamanhos.'
   const supabase = await criarClienteServidor()
 
-  const { data: pendente } = await supabase
+  // maybeSingle e não single: zero linhas deixa de ser erro, e erro passa a ser
+  // só erro — antes, banco fora do ar também virava "Item não encontrado".
+  const { data: pendente, error } = await supabase
     .from('itens_estoque')
     .select('saldo')
     .eq('id', itemId)
-    .single()
+    .maybeSingle()
+  if (error) {
+    console.error('distribuirTamanhos:', error.message)
+    return { erro: FALHA }
+  }
 
   if (!pendente) return { erro: 'Item não encontrado.' }
   if (total > pendente.saldo) return { erro: `Só há ${pendente.saldo} peças para distribuir.` }
@@ -250,7 +257,7 @@ export async function distribuirTamanhos(
         .filter((d) => d.quantidade > 0)
         .map((d) => ({ tamanho: d.tamanho, quantidade: d.quantidade })),
     },
-    { erro: 'Não foi possível distribuir os tamanhos.', revalidar: TELAS_ESTOQUE },
+    { erro: FALHA, revalidar: TELAS_ESTOQUE },
   )
 }
 

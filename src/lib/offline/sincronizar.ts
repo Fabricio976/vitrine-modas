@@ -5,7 +5,7 @@ import { validarRateio, type Pagamento } from '@/lib/venda/pagamentos'
 import {
   salvarCatalogo, baixarSaldoLocal, enfileirar, lerFila, contarFila,
   atualizarNaFila, removerDaFila, lerCatalogo,
-  salvarCodigos, lerCodigo, guardarCodigo, removerCodigoLocal,
+  salvarCodigos, lerCodigo, guardarCodigo,
   enfileirarVinculo, lerFilaVinculos, removerVinculoDaFila,
   type LinhaCatalogo, type ClienteLocal,
 } from '@/lib/offline/deposito'
@@ -13,7 +13,33 @@ import {
   classificarErro, ordenarParaEnvio, deveDesistir,
   type ItemFila, type VendaNaFila,
 } from '@/lib/offline/fila'
-import { desfechoDoVinculo, type ResultadoVinculo } from '@/lib/offline/vinculos'
+import { desfechoDoVinculo } from '@/lib/offline/vinculos'
+
+/**
+ * Falha de sincronização que não é falta de rede e que ninguém veria de outro
+ * jeito. É publicada, não lançada: a tela de venda chama `atualizarRetrato`
+ * antes de ler o retrato local e travaria no "Carregando" — e, publicada aqui,
+ * a tarja do SincronizadorOffline aparece venha a chamada de onde vier.
+ * `assinar`/`ler` têm o formato de `useSyncExternalStore`.
+ */
+function criarAviso<T>() {
+  let atual: T | null = null
+  const ouvintes = new Set<() => void>()
+  return {
+    ler: (): T | null => atual,
+    assinar: (ouvinte: () => void) => {
+      ouvintes.add(ouvinte)
+      return () => { ouvintes.delete(ouvinte) }
+    },
+    publicar: (novo: T | null) => {
+      atual = novo
+      for (const ouvir of ouvintes) ouvir()
+    },
+  }
+}
+
+export const avisoDoRetrato = criarAviso<string>()
+export const avisoDosVinculos = criarAviso<{ quantidade: number; motivo: string }>()
 
 /**
  * Refaz o retrato local. Chamar ao abrir o app e depois de cada sincronizacao.
@@ -39,8 +65,14 @@ export async function atualizarRetrato(): Promise<void> {
   ])
 
   if (estoque.error || clientes.error || codigos.error) {
-    // Sem internet nao e erro: o retrato antigo continua servindo.
-    console.warn('atualizarRetrato:', estoque.error?.message ?? clientes.error?.message ?? codigos.error?.message)
+    const erro = estoque.error ?? clientes.error ?? codigos.error
+    // Sem internet é condição esperada: o retrato antigo continua servindo e a
+    // próxima volta tenta de novo. Qualquer outra falha (RLS, coluna renomeada
+    // numa migração) deixaria o celular vendendo com estoque velho para sempre.
+    if (erro && classificarErro(erro.code, erro.message) !== 'repetir') {
+      console.error('atualizarRetrato:', erro.message)
+      avisoDoRetrato.publicar(erro.message)
+    }
     return
   }
 
@@ -50,7 +82,7 @@ export async function atualizarRetrato(): Promise<void> {
     marcas: { nome: string }; tipos_peca: { nome: string }
   }
 
-  const linhas: LinhaCatalogo[] = ((estoque.data ?? []) as unknown as ItemBruto[]).map((i) => ({
+  const linhas: LinhaCatalogo[] = (estoque.data as unknown as ItemBruto[]).map((i) => ({
     id: i.id,
     marca: i.marcas.nome,
     tipo: i.tipos_peca.nome,
@@ -60,7 +92,7 @@ export async function atualizarRetrato(): Promise<void> {
     saldo: Number(i.saldo),
   }))
 
-  const pessoas: ClienteLocal[] = (clientes.data ?? []).map((c) => ({
+  const pessoas: ClienteLocal[] = clientes.data.map((c) => ({
     id: c.id as string,
     nome: c.nome as string,
     telefone: (c.telefone as string | null) ?? null,
@@ -69,8 +101,9 @@ export async function atualizarRetrato(): Promise<void> {
 
   await salvarCatalogo(linhas, pessoas)
   await salvarCodigos(
-    (codigos.data ?? []).map((c) => ({ codigo: c.codigo as string, itemId: c.item_id as string })),
+    codigos.data.map((c) => ({ codigo: c.codigo as string, itemId: c.item_id as string })),
   )
+  avisoDoRetrato.publicar(null)
 }
 
 /**
@@ -100,32 +133,42 @@ export async function aprenderVinculo(codigo: string, itemId: string): Promise<v
 export async function sincronizarVinculos(): Promise<number> {
   const supabase = criarClienteBrowser()
   let divergentes = 0
+  let recusados = 0
+  let motivo = ''
+  let semConexao = false
 
   for (const v of await lerFilaVinculos()) {
-    const { data, error } = await supabase.rpc('vincular_codigo', {
+    const resposta = await supabase.rpc('vincular_codigo', {
       p_codigo: v.codigo, p_item_id: v.itemId,
     })
+    const desfecho = desfechoDoVinculo(resposta, v.itemId)
 
-    const desfecho = desfechoDoVinculo(
-      error ? null : (data as ResultadoVinculo),
-      v.itemId,
-    )
+    if (desfecho.acao === 'manter') {
+      if ('recusa' in desfecho) {
+        console.error(`vincular_codigo ${v.codigo}:`, desfecho.recusa)
+        recusados++
+        motivo = desfecho.recusa
+      } else {
+        semConexao = true
+      }
+      continue
+    }
 
-    if (desfecho.acao === 'manter') continue
-
-    if (desfecho.aviso === 'divergente') {
+    if ('aviso' in desfecho) {
       divergentes++
       console.warn(`vínculo divergente descartado: ${v.codigo}`)
-
-      const { data: oficial } = await supabase
-        .from('codigos_barras').select('item_id').eq('codigo', v.codigo).maybeSingle()
-
-      if (oficial) await guardarCodigo({ codigo: v.codigo, itemId: oficial.item_id as string })
-      else await removerCodigoLocal(v.codigo)
+      // O conflito já traz a peça oficial. Consultar de novo só abria uma
+      // segunda chance de falhar — e a falha de rede apagava o vínculo local.
+      await guardarCodigo({ codigo: v.codigo, itemId: desfecho.itemIdOficial })
     }
 
     await removerVinculoDaFila(v.id)
   }
+
+  // Volta sem conexão não diz nada sobre as recusas de antes: a tarja só some
+  // quando uma volta inteira passa pelo banco sem recusa.
+  if (recusados > 0) avisoDosVinculos.publicar({ quantidade: recusados, motivo })
+  else if (!semConexao) avisoDosVinculos.publicar(null)
 
   return divergentes
 }

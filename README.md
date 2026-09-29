@@ -7,7 +7,7 @@ Sistema de gestão de loja de roupas (estoque, vendas, fiado, catálogo), constr
 ### Offline-first (PWA)
 O app é uma Progressive Web App com suporte offline completo:
 - `sincronizador.tsx` — componente raiz que sincroniza operações pendentes
-- `lib/offline/` — fila de operações com IndexedDB (`deposito.ts`, `fila.ts`, `sincronizar.ts`)
+- `lib/offline/` — fila de operações com IndexedDB (`deposito.ts`, `fila.ts`, `sincronizar.ts`, `vinculos.ts`)
 - Manifest PWA com ícone e configuração de app instalável
 
 ### Lógica no banco (fat database)
@@ -19,7 +19,9 @@ As regras de negócio de escrita vivem como RPCs do PostgreSQL (Supabase), não 
 - Tudo em português brasileiro (nomes de funções, rotas, comentários)
 
 ### IA integrada
-Usa o Google GenAI SDK (`@google/genai`) para ler notas fiscais eletrônicas (DANFE em PDF) e extrair cabeçalho, marca e itens automaticamente (`src/lib/nf/gemini.ts`).
+A leitura da nota fiscal é determinística primeiro (`src/lib/nf/index.ts`): o XML da NF-e vai direto para o parser, e o PDF da DANFE passa por um parser de texto que reconhece o fornecedor principal da loja. O Google GenAI SDK (`@google/genai`, `src/lib/nf/gemini.ts`) só entra quando o parser não reconhece nada — layout de emitente desconhecido ou PDF sem camada de texto.
+
+O mesmo SDK move o assistente de estoque (abaixo). No free tier do Gemini a cota diária se esgota em poucas mensagens de conversa.
 
 ### O assistente roda numa Edge Function, não no Next
 A conversa do assistente (`/assistente`) fica em `supabase/functions/assistente/`,
@@ -97,7 +99,8 @@ docker compose up -d db auth rest gateway
 | `npm run build` / `npm start` | build e produção |
 | `npm run lint` | ESLint |
 | `npm test` / `npm run test:watch` | testes unitários (Vitest) |
-| `npm run test:db` | testes de integração contra o banco (usa `.env.local`) |
+| `npm run test:db` | testes de integração contra o banco do `.env.local` — que é **produção** |
+| `npm run test:db:local` | testes de integração no banco local (Docker) |
 | `npm run db:link` | vincula o projeto Supabase local |
 | `npm run db:push` | aplica migrações pendentes no Supabase |
 | `npm run db:local` | sobe o Supabase local (Docker) |
