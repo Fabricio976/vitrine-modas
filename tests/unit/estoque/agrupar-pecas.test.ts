@@ -3,7 +3,7 @@ import { agruparEmPecas } from '@/lib/estoque/agrupar-pecas'
 import type { LinhaEstoque } from '@/actions/estoque'
 
 const linha = (over: Partial<LinhaEstoque>): LinhaEstoque => ({
-  id: crypto.randomUUID(), marca: 'Beach', marcaId: 'm1', tipo: 'Camiseta',
+  id: crypto.randomUUID(), marca: 'Beach', marcaId: 'm1', tipo: 'Camiseta', tipoId: 't1',
   modelo: null, tamanho: 'M', preco: 95, saldo: 1, pendenteTamanho: false,
   codigos: [], ...over,
 })

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro,
-  criarMarcaETipo, type RegistroDeTeste,
+  criarMarcaETipo, ok, type RegistroDeTeste,
 } from './setup'
 
 async function criarItem(registro: RegistroDeTeste, marcaId: string, tipoId: string, preco: number) {
@@ -41,7 +41,7 @@ describe('vincular_codigo', () => {
     const item = await criarItem(registro, marcaId, tipoId, 72.9)
     const codigo = novoCodigo()
 
-    await supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: item })
+    await ok(supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: item }))
     const { data } = await supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: item })
 
     expect(data).toMatchObject({ status: 'ja_existia' })
@@ -53,7 +53,7 @@ describe('vincular_codigo', () => {
     const itemB = await criarItem(registro, marcaId, tipoId, 74.9)
     const codigo = novoCodigo()
 
-    await supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: itemA })
+    await ok(supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: itemA }))
     const { data } = await supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: itemB })
 
     expect(data).toMatchObject({ status: 'conflito', item_id_atual: itemA })
@@ -70,7 +70,7 @@ describe('vincular_codigo', () => {
     const itemB = await criarItem(registro, marcaId, tipoId, 76.9)
     const codigo = novoCodigo()
 
-    await supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: itemA })
+    await ok(supabase.rpc('vincular_codigo', { p_codigo: codigo, p_item_id: itemA }))
     const { error } = await supabase.rpc('reatribuir_codigo', { p_codigo: codigo, p_item_id: itemB })
     expect(error).toBeNull()
 
@@ -83,6 +83,6 @@ describe('vincular_codigo', () => {
     const { error } = await supabase.rpc('vincular_codigo', {
       p_codigo: novoCodigo(), p_item_id: crypto.randomUUID(),
     })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('item inexistente')
   })
 })

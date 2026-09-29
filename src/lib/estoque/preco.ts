@@ -93,3 +93,39 @@ export function calcularPrecoVenda(custo: number, margemPercentual: number): num
   const centavos = Math.round(custo * 100 * (1 + margemPercentual / 100))
   return arredondarPreco(centavos / 100)
 }
+
+/**
+ * Margem e imposto assumidos quando a peça não veio de nota.
+ *
+ * Não são configuração do sistema: a margem global foi removida de propósito
+ * (20260831120001) porque cada nota tem a sua, informada na conferência. Aqui
+ * servem de ponto de partida para peça que nunca teve nota nenhuma, e quem
+ * pede a estimativa pode passar outros valores.
+ */
+export const MARGEM_ESTIMATIVA = 125
+export const IMPOSTO_ESTIMATIVA = 10
+
+/**
+ * Custo aproximado deduzido do preço de etiqueta — o inverso de
+ * `calcularPrecoVenda(custoComImposto(custo, imposto), margem)`.
+ *
+ * Existe para peça cadastrada fora de nota, que fica sem custo e por isso não
+ * entra no lucro apurado. É aproximação por construção, e a imprecisão vem toda
+ * de `arredondarPreco`: ela descarta os centavos e sobe para o múltiplo de 5,
+ * então a volta é ambígua. Com margem 125 e imposto 10, preço 160 pode ter
+ * nascido de qualquer custo entre 63,03 e 65,05 — esta função devolve 64,646.
+ *
+ * Três casas porque é o que `itens_estoque.custo_medio` guarda (numeric(10,3)).
+ */
+export function estimarCustoPorPreco(
+  preco: number,
+  margemPercentual: number = MARGEM_ESTIMATIVA,
+  impostoPercentual: number = IMPOSTO_ESTIMATIVA,
+): number {
+  if (preco <= 0) throw new Error('Preço precisa ser maior que zero.')
+  if (margemPercentual < 0) throw new Error('Margem não pode ser negativa.')
+  if (impostoPercentual < 0) throw new Error('Imposto não pode ser negativo.')
+
+  const divisor = (1 + impostoPercentual / 100) * (1 + margemPercentual / 100)
+  return Math.round((preco / divisor) * 1000) / 1000
+}

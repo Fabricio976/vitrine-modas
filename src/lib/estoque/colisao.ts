@@ -1,4 +1,4 @@
-import type { LinhaEstoque } from '@/actions/estoque'
+import type { LinhaEstoque } from '@/lib/estoque/tipos.ts'
 
 /**
  * A peça que já ocupa a combinação que uma edição está prestes a criar.

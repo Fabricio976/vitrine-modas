@@ -11,6 +11,7 @@ import { formatarReal } from '@/lib/moeda'
 import { Carregando } from '@/components/Carregando'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Topo } from '@/components/Topo'
+import { useEnvio } from '@/lib/useEnvio'
 
 export default function PaginaClienteFiado() {
   const { id } = useParams<{ id: string }>()
@@ -26,27 +27,36 @@ export default function PaginaClienteFiado() {
   const [recebendo, setRecebendo] = useState(false)
   const [valor, setValor] = useState('')
   const [forma, setForma] = useState<FormaRecebimento>('avista')
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
 
   async function confirmarRecebimento() {
-    setErro(null)
     const valorNum = Number(valor.replace(',', '.'))
     if (!valorNum || valorNum <= 0) {
-      setErro('Digite quanto a pessoa está pagando.')
+      envio.setErro('Digite quanto a pessoa está pagando.')
       return
     }
-    setEnviando(true)
-    const resultado = await receberPagamento(id, valorNum, forma, '')
-    setEnviando(false)
-    if (resultado.erro) {
-      setErro(resultado.erro)
-      return
-    }
+    const resultado = await envio.enviar(
+      () => receberPagamento(id, valorNum, forma, ''),
+      { aoPerderResposta: invalidarFiado },
+    )
+    if (!resultado) return
     setRecebendo(false)
     setValor('')
     invalidarFiado()
     invalidarVendas()
+  }
+
+  // Erro antes de carregando, como em EstadoDados: o SWR mantém `isLoading`
+  // ligado enquanto tenta de novo, e o spinner esconderia a falha.
+  if (erroCarregamento) {
+    return (
+      <div className="tela-app">
+        <Topo titulo="Erro" aoVoltar={() => router.push('/mais/fiado')} />
+        <div className="corpo">
+          <AvisoErro mensagem={erroCarregamento.message} />
+        </div>
+      </div>
+    )
   }
 
   if (carregando) {
@@ -54,17 +64,6 @@ export default function PaginaClienteFiado() {
       <div className="tela-app">
         <div className="corpo justify-center">
           <Carregando />
-        </div>
-      </div>
-    )
-  }
-
-  if (erroCarregamento) {
-    return (
-      <div className="tela-app">
-        <Topo titulo="Erro" aoVoltar={() => router.push('/mais/fiado')} />
-        <div className="corpo">
-          <AvisoErro mensagem={erroCarregamento.message} />
         </div>
       </div>
     )
@@ -126,9 +125,9 @@ export default function PaginaClienteFiado() {
               </button>
             ))}
           </div>
-          {erro && <AvisoErro mensagem={erro} />}
-          <button className="botao" disabled={enviando} onClick={confirmarRecebimento}>
-            {enviando ? 'Registrando…' : 'Confirmar pagamento'}
+          {envio.erro && <AvisoErro mensagem={envio.erro} />}
+          <button className="botao" disabled={envio.enviando} onClick={confirmarRecebimento}>
+            {envio.enviando ? 'Registrando…' : 'Confirmar pagamento'}
           </button>
         </div>
       </div>

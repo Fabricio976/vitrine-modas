@@ -90,13 +90,17 @@ async function analisarUm(
     return { erro: 'Nenhum item encontrado nesta nota. Lance a mercadoria manualmente.' }
   }
 
-  const [{ data: tiposBrutos }, { data: marcas }] = await Promise.all([
+  const [tiposR, marcasR] = await Promise.all([
     supabase.from('tipos_peca').select('id, nome, aliases'),
     supabase.from('marcas').select('id, nome, cnpj_emitente'),
   ])
+  if (tiposR.error || marcasR.error) {
+    console.error('analisarUm/catalogo:', tiposR.error?.message ?? marcasR.error?.message)
+    return { erro: 'Não foi possível consultar o catálogo de marcas e tipos. Tente de novo.' }
+  }
 
-  const tipos = (tiposBrutos ?? []) as TipoComAliases[]
-  const listaMarcas = marcas ?? []
+  const tipos = tiposR.data as TipoComAliases[]
+  const listaMarcas = marcasR.data
 
   const porCnpj = extracao.cabecalho.cnpj
     ? listaMarcas.find((m) => m.cnpj_emitente === extracao.cabecalho.cnpj)
@@ -126,12 +130,16 @@ async function analisarUm(
   let linhasJaLancadas = 0
 
   if (extracao.cabecalho.chaveAcesso) {
-    const { data: movsExistentes } = await supabase
+    const { data: movsExistentes, error: erroMovs } = await supabase
       .from('movimentos_estoque')
       .select('nf_linha_chave')
       .eq('nf_chave', extracao.cabecalho.chaveAcesso)
+    if (erroMovs) {
+      console.error('analisarUm/movimentos:', erroMovs.message)
+      return { erro: 'Não foi possível conferir se esta nota já foi importada. Tente de novo.' }
+    }
 
-    if (movsExistentes && movsExistentes.length > 0) {
+    if (movsExistentes.length > 0) {
       if (movsExistentes.some((m) => !m.nf_linha_chave)) {
         jaImportada = true
       } else {
@@ -180,9 +188,10 @@ export type LinhaFinal = {
 
 /**
  * Grava a nota conferida no estoque numa transação só (RPC `importar_nota`):
- * ou todas as linhas entram, ou nenhuma entra. O CNPJ só é gravado na marca se
- * ela ainda não tinha um — é o que faz a próxima nota do mesmo emitente
- * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ. 
+ * ou todas as linhas entram, ou nenhuma entra — e o vínculo do CNPJ com a marca
+ * vai na mesma transação. O CNPJ só é gravado na marca se ela ainda não tinha
+ * um e se nenhuma outra o usa — é o que faz a próxima nota do mesmo emitente
+ * resolver sozinha, sem sobrescrever uma marca já vinculada a outro CNPJ.
  */
 export async function importarNota(
   marcaId: string,
@@ -202,6 +211,7 @@ export async function importarNota(
     {
       p_marca_id: marcaId,
       p_nf_chave: nfChave,
+      p_cnpj_emitente: cnpjEmitente,
       p_linhas: linhas.map((l) => ({
         tipo_id: l.tipoId,
         tamanho: l.tamanho,
@@ -223,12 +233,6 @@ export async function importarNota(
   )
 
   if (erro) return { erro }
-
-  if (cnpjEmitente) {
-    const supabase = await criarClienteServidor()
-    await supabase.from('marcas').update({ cnpj_emitente: cnpjEmitente }).eq('id', marcaId).is('cnpj_emitente', null)
-  }
-
   return { total: dados }
 }
 
@@ -243,12 +247,19 @@ export async function aprenderAlias(tipoId: string, alias: string): Promise<{ er
 
   const supabase = await criarClienteServidor()
 
-  const { data: tipo } = await supabase.from('tipos_peca').select('aliases').eq('id', tipoId).single()
+  const falhou = (causa: string) => {
+    console.error('aprenderAlias:', causa)
+    return { erro: 'Não foi possível salvar o apelido.' }
+  }
+
+  const { data: tipo, error: erroTipo } = await supabase
+    .from('tipos_peca').select('aliases').eq('id', tipoId).maybeSingle()
+  if (erroTipo) return falhou(erroTipo.message)
   if (!tipo) return { erro: 'Tipo de peça não encontrado.' }
   if (tipo.aliases.includes(termo)) return {}
 
   const { error } = await supabase
     .from('tipos_peca').update({ aliases: [...tipo.aliases, termo] }).eq('id', tipoId)
-
-  return error ? { erro: 'Não foi possível salvar o apelido.' } : {}
+  if (error) return falhou(error.message)
+  return {}
 }

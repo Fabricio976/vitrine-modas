@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { interpretarDescricao, type TipoComAliases } from '@/lib/nf/interpretar'
 
+// Aliases copiados do seed (20260817213255_seed_tipos.sql). Polo e Short estão
+// aqui por concorrerem com CAMISA e SHORT PRAIA: sem eles, o teste afirmava que
+// CAMISA POLO vira Camiseta — o contrário do que acontece em produção.
 const TIPOS: TipoComAliases[] = [
-  { id: 'tipo-camiseta', nome: 'Camiseta', aliases: ['CAMISETA', 'CAMISA', 'T-SHIRT'] },
-  { id: 'tipo-board', nome: 'Boardshort', aliases: ['BOARDSHORT', 'BOARD SHORT', 'BOARD OCEAN'] },
-  { id: 'tipo-calca', nome: 'Calça', aliases: ['CALCA', 'JEANS'] },
+  { id: 'tipo-camiseta', nome: 'Camiseta', aliases: ['CAMISETA', 'CAMISA', 'CAM', 'T-SHIRT', 'TSHIRT', 'BABY LOOK'] },
+  { id: 'tipo-polo', nome: 'Polo', aliases: ['POLO', 'CAMISA POLO', 'CAMISETA POLO'] },
+  { id: 'tipo-board', nome: 'Boardshort', aliases: ['BOARDSHORT', 'BOARD SHORT', 'BOARD', 'BOARD OCEAN', 'SHORT PRAIA'] },
+  { id: 'tipo-short', nome: 'Short', aliases: ['SHORT', 'SHORTS', 'SHORTINHO'] },
+  { id: 'tipo-calca', nome: 'Calça', aliases: ['CALCA', 'CALCAS', 'JEANS'] },
 ]
 
 describe('interpretarDescricao', () => {
@@ -23,7 +28,18 @@ describe('interpretarDescricao', () => {
   })
 
   it('trata CAMISA como Camiseta (decisão do lojista)', () => {
-    expect(interpretarDescricao('CAMISA POLO LISTRADA G', TIPOS).tipoId).toBe('tipo-camiseta')
+    expect(interpretarDescricao('CAMISA LISTRADA G', TIPOS).tipoId).toBe('tipo-camiseta')
+  })
+
+  it('alias de duas palavras vence o de uma: CAMISA POLO é Polo, não Camiseta', () => {
+    const r = interpretarDescricao('CAMISA POLO LISTRADA G', TIPOS)
+    expect(r.tipoId).toBe('tipo-polo')
+    expect(r.termoTipo).toBe('CAMISA POLO')
+  })
+
+  it('SHORT PRAIA é Boardshort; SHORT sozinho continua Short', () => {
+    expect(interpretarDescricao('SHORT PRAIA ESTAMPADO M', TIPOS).tipoId).toBe('tipo-board')
+    expect(interpretarDescricao('SHORT JEANS M', TIPOS).tipoId).toBe('tipo-short')
   })
 
   it('reconhece alias de duas palavras', () => {

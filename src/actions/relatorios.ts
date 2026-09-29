@@ -12,6 +12,8 @@ export type ResumoMes = {
   lucroApurado: number
   pecas: number
   pecasSemCusto: number
+  /** Vendidas com custo deduzido do preço de etiqueta, não vindo de nota. */
+  pecasCustoEstimado: number
 }
 
 export type ReceitaMarca = { marca: string; receita: number; pecas: number }
@@ -43,6 +45,7 @@ export async function resumoDoMes(mesIso?: string): Promise<ResumoMes | null> {
     lucroApurado: Number(data.lucro_apurado ?? 0),
     pecas: Number(data.pecas ?? 0),
     pecasSemCusto: Number(data.pecas_sem_custo ?? 0),
+    pecasCustoEstimado: Number(data.pecas_custo_estimado ?? 0),
   }
 }
 

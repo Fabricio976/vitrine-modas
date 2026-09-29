@@ -69,6 +69,14 @@ export default function PaginaFechamento() {
                   antigas, da contagem inicial. O lucro delas não entra — a receita continua exata.
                 </Aviso>
               )}
+              {resumo.pecasCustoEstimado > 0 && (
+                <Aviso tom="atencao" className="mt-[13px] p-3">
+                  <strong className="inline">
+                    {plural(resumo.pecasCustoEstimado, 'peça', 'peças')} com custo estimado
+                  </strong>. O custo saiu do preço de etiqueta, não de nota fiscal. O lucro
+                  delas entra, mas essa parte é aproximada.
+                </Aviso>
+              )}
             </div>
 
             <div className="passo">Por marca</div>

@@ -8,6 +8,10 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/integracao/**'],
+    // A máquina de desenvolvimento está em -03, o mesmo offset da loja: sem
+    // fixar o fuso, um código que esquece FUSO_LOJA e usa o do processo passa
+    // em todos os testes de data. Produção (Netlify/Edge) roda em UTC.
+    env: { TZ: 'UTC' },
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

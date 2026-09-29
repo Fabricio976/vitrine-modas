@@ -32,6 +32,7 @@ import {
 } from '@/actions/estoque'
 import { listarMarcas, listarTipos, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/moeda'
+import { useEnvio } from '@/lib/useEnvio'
 
 function chipClasse(saldo: number): string {
   if (saldo === 0) return 'perigo'
@@ -290,8 +291,7 @@ function TelaEditarPeca({
   const [tamanho, setTamanho] = useState(item.tamanho ?? '')
   const [preco, setPreco] = useState(item.preco.toFixed(2))
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
-  const [erroCadastro, setErroCadastro] = useState<string | null>(null)
-  const [salvandoCadastro, setSalvandoCadastro] = useState(false)
+  const cadastro = useEnvio()
   const [colisao, setColisao] = useState<LinhaEstoque | null>(null)
 
   async function salvarCadastro(opts?: {
@@ -299,106 +299,81 @@ function TelaEditarPeca({
     sugestaoEscolhida?: Marca
     confirmouFusao?: boolean
   }) {
-    setErroCadastro(null)
     const precoNum = Number(preco.replace(',', '.'))
 
     if (!marcaTexto.trim() || !tipoTexto.trim()) {
-      setErroCadastro('Informe marca e tipo de peça.')
+      cadastro.setErro('Informe marca e tipo de peça.')
       return
     }
     if (!precoNum || precoNum <= 0) {
-      setErroCadastro('Informe o preço de venda.')
+      cadastro.setErro('Informe o preço de venda.')
       return
     }
 
-    setSalvandoCadastro(true)
-
-    const marca = await resolverMarca(marcaTexto, marcas, {
-      forcarNova: opts?.forcarNovaMarca,
-      escolhida: opts?.sugestaoEscolhida,
-    })
-    if (marca.estado !== 'ok') {
-      setSalvandoCadastro(false)
-      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
-      else setErroCadastro(marca.erro)
-      return
-    }
-    if (marca.criada) onMarcaCriada()
-    const marcaId = marca.marca.id
-
-    setSugestaoMarca(null)
-
-    const tipo = await resolverTipo(tipoTexto, tipos)
-    if (tipo.estado === 'erro') {
-      setSalvandoCadastro(false)
-      setErroCadastro(tipo.erro)
-      return
-    }
-    if (tipo.criado) onTipoCriado()
-
-    const tamanhoFinal = tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null
-
-    // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
-    // banco funde de qualquer jeito (editar_item_estoque) — recusar ali
-    // recriaria o beco sem saída que esta task está consertando.
-    if (!opts?.confirmouFusao) {
-      const outra = acharColisao(itens, {
-        marcaId, tipo: tipoTexto.trim(), tamanho: tamanhoFinal, preco: precoNum, ignorarId: item.id,
+    await cadastro.enviar(async () => {
+      const marca = await resolverMarca(marcaTexto, marcas, {
+        forcarNova: opts?.forcarNovaMarca,
+        escolhida: opts?.sugestaoEscolhida,
       })
-      if (outra) { setSalvandoCadastro(false); setColisao(outra); return }
-    }
-    setColisao(null)
+      if (marca.estado === 'sugestao') {
+        setSugestaoMarca(marca.sugestao)
+        return
+      }
+      if (marca.estado === 'erro') return marca
+      if (marca.criada) onMarcaCriada()
+      const marcaId = marca.marca.id
 
-    const resultado = await editarItemEstoque({
-      itemId: item.id,
-      marcaId,
-      tipoId: tipo.tipo.id,
-      tamanho: tamanhoFinal,
-      preco: precoNum,
+      setSugestaoMarca(null)
+
+      const tipo = await resolverTipo(tipoTexto, tipos)
+      if (tipo.estado === 'erro') return tipo
+      if (tipo.criado) onTipoCriado()
+
+      const tamanhoFinal = tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null
+
+      // Fundir é irreversível, então avisa enquanto dá para ver a colisão. O
+      // banco funde de qualquer jeito (editar_item_estoque) — recusar ali
+      // recriaria o beco sem saída que esta task está consertando.
+      if (!opts?.confirmouFusao) {
+        const outra = acharColisao(itens, {
+          marcaId, tipo: tipoTexto.trim(), tamanho: tamanhoFinal, preco: precoNum, ignorarId: item.id,
+        })
+        if (outra) { setColisao(outra); return }
+      }
+      setColisao(null)
+
+      const resultado = await editarItemEstoque({
+        itemId: item.id,
+        marcaId,
+        tipoId: tipo.tipo.id,
+        tamanho: tamanhoFinal,
+        preco: precoNum,
+      })
+      if (resultado.erro) return resultado
+
+      invalidarEstoque()
+      onSalvo()
     })
-    setSalvandoCadastro(false)
-
-    if (resultado.erro) {
-      setErroCadastro(resultado.erro)
-      return
-    }
-
-    invalidarEstoque()
-    onSalvo()
   }
 
   // ===== bloco 2: quantidade em estoque =====
   const [novoSaldo, setNovoSaldo] = useState(item.saldo)
-  const [erroSaldo, setErroSaldo] = useState<string | null>(null)
-  const [salvandoSaldo, setSalvandoSaldo] = useState(false)
+  const saldo = useEnvio()
 
   async function salvarSaldo() {
-    setErroSaldo(null)
-    setSalvandoSaldo(true)
-    const resultado = await ajustarSaldo(item.id, novoSaldo, 'Correção de saldo')
-    setSalvandoSaldo(false)
-    if (resultado.erro) {
-      setErroSaldo(resultado.erro)
-      return
-    }
+    const r = await saldo.enviar(() => ajustarSaldo(item.id, novoSaldo, 'Correção de saldo'))
+    if (!r) return
     invalidarEstoque()
     onSalvo()
   }
 
   // ===== bloco 3: excluir peça =====
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false)
-  const [excluindo, setExcluindo] = useState(false)
-  const [erroExclusao, setErroExclusao] = useState<string | null>(null)
+  const exclusao = useEnvio()
 
   async function excluir() {
-    setErroExclusao(null)
-    setExcluindo(true)
-    const resultado = await excluirItemEstoque(item.id)
-    setExcluindo(false)
-    if (resultado.erro) {
-      setErroExclusao(resultado.erro)
-      return
-    }
+    const r = await exclusao.enviar(() => excluirItemEstoque(item.id))
+    if (!r) return
     invalidarEstoque()
     onSalvo()
   }
@@ -422,9 +397,9 @@ function TelaEditarPeca({
             <label>Quantas tem de verdade na arara?</label>
             <Contador valor={novoSaldo} minimo={0} onMudar={setNovoSaldo} />
           </div>
-          {erroSaldo && <AvisoErro mensagem={erroSaldo} />}
-          <button className="botao" disabled={salvandoSaldo} onClick={salvarSaldo}>
-            {salvandoSaldo ? 'Salvando…' : 'Salvar correção de saldo'}
+          {saldo.erro && <AvisoErro mensagem={saldo.erro} />}
+          <button className="botao" disabled={saldo.enviando} onClick={salvarSaldo}>
+            {saldo.enviando ? 'Salvando…' : 'Salvar correção de saldo'}
           </button>
         </div>
 
@@ -450,7 +425,7 @@ function TelaEditarPeca({
 
           <SugestaoMarca
             sugestao={sugestaoMarca}
-            ocupado={salvandoCadastro}
+            ocupado={cadastro.enviando}
             aoUsar={(m) => salvarCadastro({ sugestaoEscolhida: m })}
             aoCriarNova={() => salvarCadastro({ forcarNovaMarca: true })}
           />
@@ -471,14 +446,14 @@ function TelaEditarPeca({
             </div>
           </div>
 
-          {erroCadastro && <AvisoErro mensagem={erroCadastro} />}
+          {cadastro.erro && <AvisoErro mensagem={cadastro.erro} />}
 
           {colisao && (
             <ConfirmacaoDestrutiva
               tom="atencao"
               rotuloConfirmar="Juntar"
               rotuloEmAndamento="Juntando…"
-              emAndamento={salvandoCadastro}
+              emAndamento={cadastro.enviando}
               aoConfirmar={() => salvarCadastro({ confirmouFusao: true })}
               aoCancelar={() => setColisao(null)}
             >
@@ -487,8 +462,8 @@ function TelaEditarPeca({
             </ConfirmacaoDestrutiva>
           )}
 
-          <button className="botao" disabled={salvandoCadastro} onClick={() => salvarCadastro()}>
-            {salvandoCadastro ? 'Salvando…' : 'Salvar alterações'}
+          <button className="botao" disabled={cadastro.enviando} onClick={() => salvarCadastro()}>
+            {cadastro.enviando ? 'Salvando…' : 'Salvar alterações'}
           </button>
         </div>
 
@@ -501,7 +476,7 @@ function TelaEditarPeca({
             <ConfirmacaoDestrutiva
               rotuloConfirmar="Confirmar exclusão"
               rotuloEmAndamento="Excluindo…"
-              emAndamento={excluindo}
+              emAndamento={exclusao.enviando}
               aoConfirmar={excluir}
               aoCancelar={() => setConfirmandoExclusao(false)}
             >
@@ -510,7 +485,7 @@ function TelaEditarPeca({
               Isso não tem desfazer.
             </ConfirmacaoDestrutiva>
           )}
-          {erroExclusao && <AvisoErro mensagem={erroExclusao} />}
+          {exclusao.erro && <AvisoErro mensagem={exclusao.erro} />}
         </div>
       </div>
     </div>
@@ -543,11 +518,9 @@ function TelaLancarMercadoria({
   const [custo, setCusto] = useState('')
   const [preco, setPreco] = useState('')
   const [sugestaoMarca, setSugestaoMarca] = useState<Marca | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
+  const envio = useEnvio()
 
   async function tentarLancar(opts?: { forcarNovaMarca?: boolean; sugestaoEscolhida?: Marca }) {
-    setErro(null)
     // Peca vinda de bipe ja e uma unidade especifica escaneada — nao pede
     // quantidade, cada bipe novo e um lancamento novo.
     const quantidadeNum = codigoPendente ? 1 : quantidade
@@ -555,63 +528,53 @@ function TelaLancarMercadoria({
     const custoNum = Number(custo.replace(',', '.'))
 
     if (!marcaTexto.trim() || !tipoTexto.trim()) {
-      setErro('Informe marca e tipo de peça.')
+      envio.setErro('Informe marca e tipo de peça.')
       return
     }
     if (!precoNum || precoNum <= 0) {
-      setErro('Informe o preço de venda.')
+      envio.setErro('Informe o preço de venda.')
       return
     }
 
-    setEnviando(true)
+    await envio.enviar(async () => {
+      const marca = await resolverMarca(marcaTexto, marcas, {
+        forcarNova: opts?.forcarNovaMarca,
+        escolhida: opts?.sugestaoEscolhida,
+      })
+      if (marca.estado === 'sugestao') {
+        setSugestaoMarca(marca.sugestao)
+        return
+      }
+      if (marca.estado === 'erro') return marca
+      if (marca.criada) onMarcaCriada()
 
-    const marca = await resolverMarca(marcaTexto, marcas, {
-      forcarNova: opts?.forcarNovaMarca,
-      escolhida: opts?.sugestaoEscolhida,
-    })
-    if (marca.estado !== 'ok') {
-      setEnviando(false)
-      if (marca.estado === 'sugestao') setSugestaoMarca(marca.sugestao)
-      else setErro(marca.erro)
-      return
-    }
-    if (marca.criada) onMarcaCriada()
+      setSugestaoMarca(null)
 
-    setSugestaoMarca(null)
+      const tipo = await resolverTipo(tipoTexto, tipos)
+      if (tipo.estado === 'erro') return tipo
+      if (tipo.criado) onTipoCriado()
 
-    const tipo = await resolverTipo(tipoTexto, tipos)
-    if (tipo.estado === 'erro') {
-      setEnviando(false)
-      setErro(tipo.erro)
-      return
-    }
-    if (tipo.criado) onTipoCriado()
+      const respEntrada = await entradaManual({
+        marcaId: marca.marca.id,
+        tipoId: tipo.tipo.id,
+        tamanho: tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null,
+        preco: precoNum,
+        quantidade: quantidadeNum,
+        custo: custoNum || undefined,
+        tipoMovimento: 'entrada_manual',
+      })
+      if (respEntrada.erro) return respEntrada
 
-    const respEntrada = await entradaManual({
-      marcaId: marca.marca.id,
-      tipoId: tipo.tipo.id,
-      tamanho: tipoNaoTemTamanho(tipoTexto) ? 'UNICO' : tamanho.trim() || null,
-      preco: precoNum,
-      quantidade: quantidadeNum,
-      custo: custoNum || undefined,
-      tipoMovimento: 'entrada_manual',
-    })
-    setEnviando(false)
+      if (codigoPendente && respEntrada.itemId) {
+        // Efeito, nao passo: confirmar o lancamento confirma a entrada E ensina
+        // o codigo, no mesmo toque. Ninguem e perguntado "memorizar este codigo?".
+        void aprenderVinculo(codigoPendente, respEntrada.itemId)
+        onVinculado()
+      }
 
-    if (respEntrada.erro) {
-      setErro(respEntrada.erro)
-      return
-    }
-
-    if (codigoPendente && respEntrada.itemId) {
-      // Efeito, nao passo: confirmar o lancamento confirma a entrada E ensina
-      // o codigo, no mesmo toque. Ninguem e perguntado "memorizar este codigo?".
-      void aprenderVinculo(codigoPendente, respEntrada.itemId)
-      onVinculado()
-    }
-
-    invalidarEstoque()
-    onSalvo()
+      invalidarEstoque()
+      onSalvo()
+    }, { aoPerderResposta: invalidarEstoque })
   }
 
   const campoTamanho = <CampoTamanho tipo={tipoTexto} valor={tamanho} onChange={setTamanho} />
@@ -643,7 +606,7 @@ function TelaLancarMercadoria({
 
         <SugestaoMarca
           sugestao={sugestaoMarca}
-          ocupado={enviando}
+          ocupado={envio.enviando}
           aoUsar={(m) => tentarLancar({ sugestaoEscolhida: m })}
           aoCriarNova={() => tentarLancar({ forcarNovaMarca: true })}
         />
@@ -687,10 +650,10 @@ function TelaLancarMercadoria({
           </div>
         </div>
 
-        {erro && <AvisoErro mensagem={erro} />}
+        {envio.erro && <AvisoErro mensagem={envio.erro} />}
 
-        <button className="botao" disabled={enviando} onClick={() => tentarLancar()}>
-          {enviando ? 'Registrando…' : 'Registrar'}
+        <button className="botao" disabled={envio.enviando} onClick={() => tentarLancar()}>
+          {envio.enviando ? 'Registrando…' : 'Registrar'}
         </button>
       </div>
     </div>

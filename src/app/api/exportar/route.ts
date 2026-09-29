@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse('Falha ao exportar', { status: 500 })
   }
 
-  const csv = paraCsv((data ?? []) as Record<string, unknown>[])
+  const csv = paraCsv(data as Record<string, unknown>[])
 
   return new NextResponse(`﻿${csv}`, {
     headers: {

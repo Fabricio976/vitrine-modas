@@ -5,6 +5,7 @@ import { chaves } from '@/lib/cache/chaves'
 import Link from 'next/link'
 import { Doca } from '@/components/Doca'
 import { Topo } from '@/components/Topo'
+import { IconeAssistente } from '@/components/Icones'
 import { listarDevedores } from '@/actions/fiado'
 import { sair } from '@/actions/auth'
 
@@ -16,6 +17,11 @@ export default function PaginaMais() {
     <div className="tela-app">
       <Topo titulo="Mais" />
       <div className="corpo comdoca">
+        <Link href="/assistente" className="botao">
+          <IconeAssistente width={20} height={20} />
+          Assistente
+        </Link>
+
         <div className="opcoes">
           <Link href="/mais/painel" className="opcao destaque">
             Painel <span className="contagem">gráficos ›</span>
@@ -36,9 +42,6 @@ export default function PaginaMais() {
           </Link>
           <Link href="/mais/vendidos" className="opcao">
             Mais vendidos <span className="contagem">›</span>
-          </Link>
-          <Link href="/mais/instalar" className="opcao">
-            Instalar no iPhone <span className="contagem">›</span>
           </Link>
           <Link href="/mais/duplicados" className="opcao">
             Juntar duplicados <span className="contagem">›</span>

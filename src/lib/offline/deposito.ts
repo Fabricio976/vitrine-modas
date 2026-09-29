@@ -162,7 +162,3 @@ export async function removerVinculoDaFila(id: string): Promise<void> {
 export async function guardarCodigo(c: CodigoLocal): Promise<void> {
   await transacao(CODIGOS, 'readwrite', (s) => s.put(c))
 }
-
-export async function removerCodigoLocal(codigo: string): Promise<void> {
-  await transacao(CODIGOS, 'readwrite', (s) => s.delete(codigo))
-}

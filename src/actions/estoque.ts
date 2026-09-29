@@ -2,19 +2,12 @@
 
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { executarRpc, executarRpcComDados, TELAS_ESTOQUE } from './rpc'
+import type { LinhaEstoque, PecaSemCusto } from '@/lib/estoque/tipos'
 
-export type LinhaEstoque = {
-  id: string
-  marca: string
-  marcaId: string
-  tipo: string
-  modelo: string | null
-  tamanho: string | null
-  preco: number
-  saldo: number
-  pendenteTamanho: boolean
-  codigos: string[]
-}
+// Os formatos moram em `@/lib/estoque/tipos` (módulo puro), porque este arquivo
+// é `'use server'` e quem só precisa do formato não deve arrastar o runtime do
+// Next junto. Reexportados aqui para não mexer em quem já importava de cá.
+export type { LinhaEstoque, PecaSemCusto }
 
 export async function listarEstoque(
   filtro: { marcaId?: string; tamanho?: string; incluirZerados?: boolean } = {},
@@ -23,7 +16,7 @@ export async function listarEstoque(
 
   let query = supabase
     .from('itens_estoque')
-    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(nome), codigos_identificacao(codigo)')
+    .select('id, tamanho, preco_venda, saldo, pendente_tamanho, modelo, marcas(id, nome), tipos_peca(id, nome), codigos_identificacao(codigo)')
     .eq('ativo', true)
 
   // A tela de venda nunca pode oferecer o que não existe; a tela de estoque
@@ -41,7 +34,7 @@ export async function listarEstoque(
   type Bruto = {
     id: string; tamanho: string | null; preco_venda: number; saldo: number
     pendente_tamanho: boolean; modelo: string | null
-    marcas: { id: string; nome: string }; tipos_peca: { nome: string }
+    marcas: { id: string; nome: string }; tipos_peca: { id: string; nome: string }
     codigos_identificacao: { codigo: string }[] | null
   }
 
@@ -50,6 +43,7 @@ export async function listarEstoque(
     marca: r.marcas.nome,
     marcaId: r.marcas.id,
     tipo: r.tipos_peca.nome,
+    tipoId: r.tipos_peca.id,
     modelo: r.modelo,
     tamanho: r.tamanho,
     preco: Number(r.preco_venda),
@@ -236,13 +230,20 @@ export async function distribuirTamanhos(
   const total = distribuicao.reduce((s, d) => s + d.quantidade, 0)
   if (total <= 0) return { erro: 'Informe ao menos uma peça.' }
 
+  const FALHA = 'Não foi possível distribuir os tamanhos.'
   const supabase = await criarClienteServidor()
 
-  const { data: pendente } = await supabase
+  // maybeSingle e não single: zero linhas deixa de ser erro, e erro passa a ser
+  // só erro — antes, banco fora do ar também virava "Item não encontrado".
+  const { data: pendente, error } = await supabase
     .from('itens_estoque')
     .select('saldo')
     .eq('id', itemId)
-    .single()
+    .maybeSingle()
+  if (error) {
+    console.error('distribuirTamanhos:', error.message)
+    return { erro: FALHA }
+  }
 
   if (!pendente) return { erro: 'Item não encontrado.' }
   if (total > pendente.saldo) return { erro: `Só há ${pendente.saldo} peças para distribuir.` }
@@ -256,6 +257,41 @@ export async function distribuirTamanhos(
         .filter((d) => d.quantidade > 0)
         .map((d) => ({ tamanho: d.tamanho, quantidade: d.quantidade })),
     },
-    { erro: 'Não foi possível distribuir os tamanhos.', revalidar: TELAS_ESTOQUE },
+    { erro: FALHA, revalidar: TELAS_ESTOQUE },
   )
+}
+
+/**
+ * Peças que entraram fora de nota e nunca receberam custo.
+ *
+ * A seleção mora na view: "fora de nota" é lido do ledger de movimentos
+ * (`entrada_nf` nunca aconteceu), não deduzido de custo nulo. Peça que começou
+ * na arara e depois foi reposta por nota tem custo real e não aparece aqui.
+ */
+export async function listarPecasSemCusto(): Promise<PecaSemCusto[]> {
+  const supabase = await criarClienteServidor()
+
+  const { data, error } = await supabase
+    .from('vw_pecas_sem_custo')
+    .select('item_id, marca, tipo, tamanho, preco, saldo')
+    .order('marca')
+
+  if (error) {
+    console.error('listarPecasSemCusto:', error.message)
+    throw new Error('Não foi possível carregar as peças sem custo.')
+  }
+
+  type Bruto = {
+    item_id: string; marca: string; tipo: string
+    tamanho: string | null; preco: number; saldo: number
+  }
+
+  return ((data ?? []) as unknown as Bruto[]).map((r) => ({
+    itemId: r.item_id,
+    marca: r.marca,
+    tipo: r.tipo,
+    tamanho: r.tamanho,
+    preco: Number(r.preco),
+    saldo: r.saldo,
+  }))
 }

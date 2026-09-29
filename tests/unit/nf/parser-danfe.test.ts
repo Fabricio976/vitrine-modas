@@ -4,8 +4,20 @@ import { parsearItensDanfe } from '@/lib/nf/parser-danfe'
 
 const texto = readFileSync('tests/fixtures/danfe-maresia.txt', 'utf-8')
 
+// O total da linha sai arredondado ao centavo e o unitário da nota pode ter mais
+// casas (39,805 × 1 = 39,81): a tolerância é meio centavo, não "perto o bastante".
+function totalBateComQuantidadeVezesUnitario(itens: ReturnType<typeof parsearItensDanfe>) {
+  for (const i of itens) {
+    expect(Math.abs(i.quantidade * i.valorUnitario - i.valorTotal)).toBeLessThanOrEqual(0.005 + 1e-9)
+  }
+}
+
 describe('parsearItensDanfe', () => {
   const itens = parsearItensDanfe(texto)
+
+  it('em toda linha, quantidade × unitário = total', () => {
+    totalBateComQuantidadeVezesUnitario(itens)
+  })
 
   it('encontra todos os itens da página', () => {
     expect(itens).toHaveLength(9)
@@ -80,6 +92,23 @@ describe('parsearItensDanfe (layout Linx - Ondas)', () => {
   it('trata códigos de produto quebrados na linha seguinte', () => {
     const camisetaGG = itens.find((it) => it.descricao === 'CAMISETA PRETO GG')
     expect(camisetaGG?.codigoProduto).toBe('CAM010222292000GG')
+  })
+
+  it('em toda linha, quantidade × unitário = total', () => {
+    totalBateComQuantidadeVezesUnitario(itens)
+  })
+
+  // Na nota real toda peça tem quantidade 1 e unitário igual ao total, então
+  // ler a coluna errada entre as três coladas passava. A variante abaixo é a
+  // primeira linha da nota com 3 unidades (base e ICMS recalculados a 12%).
+  it('separa total, unitário e quantidade colados quando a quantidade não é 1', () => {
+    const real = 'BOARDSHORT ULTRALIGHT BASIC PRETO 42 62034900 6101000 87,15 10,46 12,000087.1587.15000000001.0000PCBER10011796200042 0,00000,000,00'
+    const tres = 'BOARDSHORT ULTRALIGHT BASIC PRETO 42 62034900 6101000 261,45 31,37 12,000261.4587.15000000003.0000PCBER10011796200042 0,00000,000,00'
+    expect(textoOndas).toContain(real)
+
+    const item = parsearItensDanfe(textoOndas.replace(real, tres))
+      .find((it) => it.codigoProduto === 'BER10011796200042')
+    expect(item).toMatchObject({ quantidade: 3, valorUnitario: 87.15, valorTotal: 261.45 })
   })
 })
 

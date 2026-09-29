@@ -13,6 +13,7 @@ import { EstadoDados } from '@/components/EstadoDados'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { plural } from '@/lib/plural'
+import { useEnvio } from '@/lib/useEnvio'
 
 function botaoNu(desabilitado: boolean, extra: React.CSSProperties): React.CSSProperties {
   return {
@@ -62,8 +63,7 @@ export default function PaginaPendentes() {
 
 function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvido: () => void }) {
   const [quantidades, setQuantidades] = useState<Record<string, number>>({})
-  const [erro, setErro] = useState<string | null>(null)
-  const [salvando, setSalvando] = useState(false)
+  const envio = useEnvio()
 
   const distribuido = Object.values(quantidades).reduce((s, q) => s + q, 0)
 
@@ -85,21 +85,15 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
   }
 
   async function salvar() {
-    setErro(null)
     if (distribuido !== item.saldo) {
-      setErro(`A soma precisa fechar em ${item.saldo}.`)
+      envio.setErro(`A soma precisa fechar em ${item.saldo}.`)
       return
     }
-    setSalvando(true)
-    const r = await distribuirTamanhos(
+    const r = await envio.enviar(() => distribuirTamanhos(
       item.id,
       Object.entries(quantidades).map(([tamanho, quantidade]) => ({ tamanho, quantidade })),
-    )
-    setSalvando(false)
-    if (r.erro) {
-      setErro(r.erro)
-      return
-    }
+    ))
+    if (!r) return
     setQuantidades({})
     onResolvido()
   }
@@ -162,9 +156,9 @@ function CartaoDistribuir({ item, onResolvido }: { item: LinhaEstoque; onResolvi
           {distribuido} de {item.saldo}
         </span>
       </div>
-      {erro && <AvisoErro mensagem={erro} />}
-      <button className="botao" disabled={salvando || distribuido === 0} onClick={salvar}>
-        {salvando ? 'Salvando…' : 'Salvar distribuição'}
+      {envio.erro && <AvisoErro mensagem={envio.erro} />}
+      <button className="botao" disabled={envio.enviando || distribuido === 0} onClick={salvar}>
+        {envio.enviando ? 'Salvando…' : 'Salvar distribuição'}
       </button>
     </div>
   )

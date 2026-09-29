@@ -59,3 +59,9 @@ certificates
 # supabase CLI: estado runtime do ambiente local (docker), nao e fonte
 supabase/.branches/
 supabase/.temp/
+
+# custo estimado das peças cadastradas fora de nota: utilitário operacional,
+# não é parte do app. Lê o .env.local e escreve direto no banco; `alterados.json`
+# guarda os ids da última aplicação e é o que permite desfazer.
+/custo-estimado.py
+/alterados.json

@@ -11,8 +11,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "dotenv -e .env.local -- vitest run --config vitest.integracao.config.mts",
+    "test:db:local": "node scripts/testar-integracao-local.mjs",
     "db:link": "dotenv -e .env.local -- supabase link --project-ref cajxluldkfqsmhvvhgup",
     "db:push": "dotenv -e .env.local -- supabase db push --linked",
+    "db:local": "docker compose up -d",
+    "db:local:stop": "docker compose stop",
+    "db:local:migrate": "supabase migration up --db-url postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    "db:local:reset": "docker compose down -v && npm run db:local && npm run db:local:migrate",
     "deploy": "netlify deploy --build --prod"
   },
   "dependencies": {

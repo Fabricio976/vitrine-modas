@@ -22,6 +22,7 @@ import {
 } from '@/actions/vendas'
 import { resumoDoMes } from '@/actions/relatorios'
 import { formatarReal } from '@/lib/moeda'
+import { useEnvio } from '@/lib/useEnvio'
 
 function rotuloDia(dia: string, hoje: string): string {
   const data = new Date(`${dia}T12:00:00Z`)
@@ -95,8 +96,7 @@ export default function PaginaDia() {
   const erroCarregamento = erroVendas ?? erroRecebimentos ?? erroResumo
 
   const [vendaAberta, setVendaAberta] = useState<VendaDoMes | null>(null)
-  const [estornando, setEstornando] = useState(false)
-  const [erroEstorno, setErroEstorno] = useState<string | null>(null)
+  const { erro: erroEstorno, setErro: setErroEstorno, enviando: estornando, enviar: enviarEstorno } = useEnvio()
   const [modalMesAberto, setModalMesAberto] = useState(false)
 
   useEffect(() => {
@@ -107,7 +107,7 @@ export default function PaginaDia() {
     }
     window.addEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
     return () => window.removeEventListener(EVENTO_REINICIAR_SECAO, aoReiniciar)
-  }, [])
+  }, [setErroEstorno])
 
   // Do mes atual para tras: e a ordem em que a lista aparece no seletor.
   const mesesParaEscolher = useMemo(() => ultimosMeses(mesAtual, 12).reverse(), [mesAtual])
@@ -134,14 +134,8 @@ export default function PaginaDia() {
 
   async function confirmarEstorno() {
     if (!vendaAberta) return
-    setErroEstorno(null)
-    setEstornando(true)
-    const resultado = await estornarVenda(vendaAberta.id)
-    setEstornando(false)
-    if (resultado.erro) {
-      setErroEstorno(resultado.erro)
-      return
-    }
+    const resultado = await enviarEstorno(() => estornarVenda(vendaAberta.id))
+    if (!resultado) return
     const tinhaFiado = vendaAberta.formasPagamento.includes('fiado')
     invalidarVendas()
     if (tinhaFiado) invalidarFiado()

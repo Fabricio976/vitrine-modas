@@ -132,7 +132,7 @@ export default function PaginaPainel() {
               <span className="cifra">R$ {formatarReal(receitaAtual)}</span>
               <div className="apoio">
                 {resumoAnterior
-                  ? `${receitaAtual >= (resumoAnterior.receitaLiquida ?? 0) ? '+' : ''}${formatarReal(receitaAtual - (resumoAnterior.receitaLiquida ?? 0))} vs ${rotuloMes(mesAnteriorIso)}`
+                  ? `${receitaAtual >= resumoAnterior.receitaLiquida ? '+' : ''}${formatarReal(receitaAtual - resumoAnterior.receitaLiquida)} vs ${rotuloMes(mesAnteriorIso)}`
                   : rotuloMes(mesIso)}
               </div>
             </div>

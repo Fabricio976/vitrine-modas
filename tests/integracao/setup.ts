@@ -42,6 +42,22 @@ export function clienteAdmin(): SupabaseClient {
 }
 
 /**
+ * Preparação de teste que precisa dar certo: devolve o `data` ou lança.
+ * Descartar o `error` fazia o teste seguir com a fixture pela metade e passar
+ * pelo motivo errado (sem venda não há dívida, sem movimento o ledger fecha).
+ */
+type DadoDoSucesso<R> = Extract<R, { error: null }> extends { data: infer D } ? D : never
+
+export async function ok<R extends { data: unknown; error: { message: string } | null }>(
+  consulta: PromiseLike<R>,
+  etapa = 'Preparação do teste',
+): Promise<DadoDoSucesso<R>> {
+  const resposta = await consulta
+  if (resposta.error) throw new Error(`${etapa} falhou: ${resposta.error.message}`)
+  return resposta.data as DadoDoSucesso<R>
+}
+
+/**
  * Tudo que os testes criaram, para poder ser apagado no fim.
  *
  * Isto não é zelo excessivo: a suíte roda contra o mesmo projeto Supabase que a
@@ -89,6 +105,24 @@ export async function criarItemDeTeste(
   return { marcaId: marca!.id, tipoId: tipo!.id, itemId: item!.id }
 }
 
+export async function criarItemComSaldo(
+  supabase: SupabaseClient,
+  registro: RegistroDeTeste,
+  preco: number,
+  saldo: number,
+): Promise<string> {
+  const { itemId } = await criarItemDeTeste(supabase, registro, preco)
+  if (saldo > 0) {
+    // Lança em vez de seguir: com a entrada falhando em silêncio, testes de
+    // "recusa" passavam por "estoque insuficiente" em vez da regra que nomeiam.
+    const { error } = await supabase.rpc('dar_entrada', {
+      p_item_id: itemId, p_quantidade: saldo, p_tipo: 'entrada_manual',
+    })
+    if (error) throw new Error(`Falha ao dar entrada no item de teste: ${error.message}`)
+  }
+  return itemId
+}
+
 /** Cria só marca e tipo — para quando a própria RPC vai criar a linha. */
 export async function criarMarcaETipo(supabase: SupabaseClient, registro: RegistroDeTeste) {
   const sufixo = crypto.randomUUID().slice(0, 8)
@@ -133,47 +167,71 @@ export async function registrarItensDaMarca(
   registro: RegistroDeTeste,
   marcaId: string,
 ) {
-  const { data } = await supabase.from('itens_estoque').select('id').eq('marca_id', marcaId)
-  for (const item of data ?? []) {
+  const itens = await ok(supabase.from('itens_estoque').select('id').eq('marca_id', marcaId))
+  for (const item of itens) {
     if (!registro.itens.includes(item.id as string)) registro.itens.push(item.id as string)
   }
 }
 
-/** Apaga tudo que o registro acumulou, na ordem que as FKs permitem. */
+/**
+ * Apaga tudo que o registro acumulou, na ordem que as FKs permitem.
+ *
+ * Cada passo lança: com os erros descartados, uma execução com falhas deixava
+ * marcas e peças de teste no banco sem aviso — em produção, na tela de venda.
+ */
 export async function limparRegistro(supabase: SupabaseClient, registro: RegistroDeTeste) {
+  const limpeza = (tabela: string) => `Limpeza de ${tabela}`
+
   // Abatimentos primeiro: eles seguram o cliente por FK.
   if (registro.clientes.length > 0) {
-    await supabase.from('pagamentos_fiado').delete().in('cliente_id', registro.clientes)
+    await ok(supabase.from('pagamentos_fiado').delete().in('cliente_id', registro.clientes),
+      limpeza('pagamentos_fiado'))
   }
 
   if (registro.itens.length > 0) {
-    const { data: linhas } = await supabase
-      .from('venda_itens').select('venda_id').in('item_id', registro.itens)
+    const linhas = await ok(supabase
+      .from('venda_itens').select('venda_id').in('item_id', registro.itens), limpeza('venda_itens'))
 
-    await supabase.from('movimentos_estoque').delete().in('item_id', registro.itens)
+    await ok(supabase.from('movimentos_estoque').delete().in('item_id', registro.itens),
+      limpeza('movimentos_estoque'))
 
-    const vendaIds = [...new Set((linhas ?? []).map((l) => l.venda_id as string))]
+    const vendaIds = [...new Set(linhas.map((l) => l.venda_id as string))]
     if (vendaIds.length > 0) {
       // venda_itens cai junto por on delete cascade.
-      await supabase.from('vendas').delete().in('id', vendaIds)
+      await ok(supabase.from('vendas').delete().in('id', vendaIds), limpeza('vendas'))
+    }
+
+    // O log do assistente referencia itens_estoque sem cascade: sem apagar as
+    // operacoes primeiro, o delete do item abaixo falha e a fixture vaza.
+    const logs = await ok(clienteAdmin()
+      .from('operacoes_assistente_itens').select('operacao_id').in('item_id', registro.itens),
+    limpeza('operacoes_assistente_itens'))
+    const operacoes = [...new Set(logs.map((l) => l.operacao_id as string))]
+    if (operacoes.length > 0) {
+      // operacoes_assistente_itens cai junto por on delete cascade.
+      await ok(clienteAdmin().from('operacoes_assistente').delete().in('id', operacoes),
+        limpeza('operacoes_assistente'))
     }
 
     // Antes do item: a FK nao tem cascade de proposito, entao o delete do item
     // falharia e o registro de teste vazaria para o banco real.
-    await clienteAdmin().from('codigos_barras').delete().in('item_id', registro.itens)
-    await clienteAdmin().from('codigos_identificacao').delete().in('item_id', registro.itens)
+    await ok(clienteAdmin().from('codigos_barras').delete().in('item_id', registro.itens),
+      limpeza('codigos_barras'))
+    await ok(clienteAdmin().from('codigos_identificacao').delete().in('item_id', registro.itens),
+      limpeza('codigos_identificacao'))
 
-    await clienteAdmin().from('itens_estoque').delete().in('id', registro.itens)
+    await ok(clienteAdmin().from('itens_estoque').delete().in('id', registro.itens),
+      limpeza('itens_estoque'))
   }
 
   if (registro.tipos.length > 0) {
-    await supabase.from('tipos_peca').delete().in('id', registro.tipos)
+    await ok(supabase.from('tipos_peca').delete().in('id', registro.tipos), limpeza('tipos_peca'))
   }
   if (registro.marcas.length > 0) {
-    await supabase.from('marcas').delete().in('id', registro.marcas)
+    await ok(supabase.from('marcas').delete().in('id', registro.marcas), limpeza('marcas'))
   }
   if (registro.clientes.length > 0) {
-    await supabase.from('clientes').delete().in('id', registro.clientes)
+    await ok(supabase.from('clientes').delete().in('id', registro.clientes), limpeza('clientes'))
   }
 
   registro.marcas.length = 0
