@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inicioDoMesNaLoja } from '@/lib/data'
 import {
-  clienteAutenticado, clienteAdmin, criarItemDeTeste, criarClienteDeTeste,
-  novoRegistro, limparRegistro, type RegistroDeTeste,
+  clienteAutenticado, clienteAdmin, criarItemComSaldo, criarClienteDeTeste,
+  novoRegistro, limparRegistro, ok, type RegistroDeTeste,
 } from './setup'
 
 let supabase: SupabaseClient
@@ -18,13 +18,8 @@ afterAll(async () => {
   await limparRegistro(supabase, registro)
 })
 
-async function itemComSaldo(preco: number, saldo: number) {
-  const { itemId } = await criarItemDeTeste(supabase, registro, preco)
-  await supabase.rpc('dar_entrada', {
-    p_item_id: itemId, p_quantidade: saldo, p_tipo: 'entrada_manual',
-  })
-  return itemId
-}
+const itemComSaldo = (preco: number, saldo: number) =>
+  criarItemComSaldo(supabase, registro, preco, saldo)
 
 // O mes inteiro da loja passa por vw_vendas_mes, e os outros testes tambem
 // vendem. Por isso toda asserção aqui é sobre o DELTA em volta da operação,
@@ -64,10 +59,10 @@ describe('fiado so vira receita quando o cliente paga', () => {
     const itemId = await itemComSaldo(150, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 2, preco_unitario: 150, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 300, cliente_id: clienteId }],
-    })
+    }))
 
     const antes = await mesAtual()
     const { error } = await supabase.rpc('receber_pagamento_fiado', {
@@ -84,10 +79,10 @@ describe('fiado so vira receita quando o cliente paga', () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
-    })
+    }))
 
     const { error } = await supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 500, p_forma: 'pix', p_observacao: null,
@@ -103,10 +98,10 @@ describe('fiado so vira receita quando o cliente paga', () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
-    })
+    }))
 
     const antes = await mesAtual()
     const { data: { user } } = await supabase.auth.getUser()
@@ -127,16 +122,16 @@ describe('fiado so vira receita quando o cliente paga', () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    const { data: antiga } = await supabase.rpc('registrar_venda', {
+    const antiga = await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
       p_criado_em: '2026-01-10T12:00:00-03:00',
-    })
-    const { data: recente } = await supabase.rpc('registrar_venda', {
+    }))
+    const recente = await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
       p_criado_em: '2026-02-10T12:00:00-03:00',
-    })
+    }))
 
     const { error: erroPag } = await supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 100, p_forma: 'pix', p_observacao: null,
@@ -160,20 +155,20 @@ describe('fiado so vira receita quando o cliente paga', () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    const { data: antiga } = await supabase.rpc('registrar_venda', {
+    const antiga = await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
       p_criado_em: '2026-03-10T12:00:00-03:00',
-    })
-    const { data: recente } = await supabase.rpc('registrar_venda', {
+    }))
+    const recente = await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
       p_criado_em: '2026-04-10T12:00:00-03:00',
-    })
+    }))
 
-    await supabase.rpc('receber_pagamento_fiado', {
+    await ok(supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 100, p_forma: 'pix', p_observacao: null,
-    })
+    }))
 
     const { data: antesDoEstorno } = await supabase
       .from('vw_fiado_quitado').select('venda_id').eq('cliente_id', clienteId)

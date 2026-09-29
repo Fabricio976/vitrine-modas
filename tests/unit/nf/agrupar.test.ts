@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { agruparLinhas } from '@/lib/nf/agrupar'
+import { agruparLinhas, chaveDaPeca } from '@/lib/nf/agrupar'
 import { parsearItensDanfe, type ItemNota } from '@/lib/nf/parser-danfe'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
 
@@ -235,6 +235,18 @@ describe('agruparLinhas', () => {
 
     expect(linhas).toHaveLength(1)
     expect(linhas[0].quantidade).toBe(2)
+  })
+})
+
+describe('chaveDaPeca', () => {
+  it('cada tamanho da mesma linha ganha um carimbo próprio', () => {
+    const chaves = ['P', 'M', 'G', null].map((tamanho) => chaveDaPeca('linha-7', tamanho))
+    expect(new Set(chaves).size).toBe(4)
+  })
+
+  it('o formato é o gravado no banco: mudar faria nota já importada parecer nova', () => {
+    expect(chaveDaPeca('linha-7', 'M')).toBe('linha-7|M')
+    expect(chaveDaPeca('linha-7', null)).toBe('linha-7|')
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { listarEstoque } from '@/actions/estoque'
-import { criarQueryMock, criarClienteMock } from './_supabase-mock'
+import { criarQueryMock, criarClienteMock, clienteComQuery } from './_supabase-mock'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
 const clienteMock = vi.mocked(criarClienteServidor)
@@ -40,5 +40,26 @@ describe('listarEstoque', () => {
       criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }) }) as never,
     )
     await expect(listarEstoque()).rejects.toThrow('Não foi possível carregar o estoque.')
+  })
+
+  it('a tela de venda só recebe peça ativa e com saldo', async () => {
+    const { cliente, from, query } = clienteComQuery({ data: [], error: null })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    await listarEstoque()
+
+    expect(from).toHaveBeenCalledWith('itens_estoque')
+    expect(query.chamadas).toContainEqual(['eq', 'ativo', true])
+    expect(query.chamadas).toContainEqual(['gt', 'saldo', 0])
+  })
+
+  it('a tela de estoque recebe também a linha zerada', async () => {
+    const { cliente, query } = clienteComQuery({ data: [], error: null })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    await listarEstoque({ incluirZerados: true })
+
+    expect(query.chamadas).toContainEqual(['eq', 'ativo', true])
+    expect(query.chamadas).not.toContainEqual(['gt', 'saldo', 0])
   })
 })

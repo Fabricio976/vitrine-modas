@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { clienteAdmin } from './setup'
+import {
+  clienteAdmin, clienteAutenticado, criarClienteDeTeste, criarItemComSaldo,
+  limparRegistro, novoRegistro, ok,
+} from './setup'
 
 /**
  * Prova que ter login não é ter acesso.
@@ -22,6 +25,38 @@ const SENHA = crypto.randomUUID()
 
 let intruso: SupabaseClient
 let intrusoId: string
+let liberada: SupabaseClient
+const registro = novoRegistro()
+
+/**
+ * Uma linha em cada tabela e view que o intruso não pode ler — no banco local
+ * elas ficam vazias entre execuções. Venda offline de 2 com saldo 1 deixa a
+ * peça negativa; fiado + abatimento populam as views de cliente e de caixa.
+ */
+beforeAll(async () => {
+  liberada = await clienteAutenticado()
+  const itemId = await criarItemComSaldo(liberada, registro, 100, 1)
+  const { clienteId } = await criarClienteDeTeste(liberada, registro)
+
+  const { error: erroVenda } = await liberada.rpc('registrar_venda', {
+    p_itens: [{ item_id: itemId, quantidade: 2, preco_unitario: 100, desconto_unitario: 0 }],
+    p_pagamentos: [
+      { forma: 'dinheiro', valor: 100 },
+      { forma: 'fiado', valor: 100, cliente_id: clienteId },
+    ],
+    p_venda_id: crypto.randomUUID(), p_criado_em: new Date().toISOString(), p_origem: 'offline',
+  })
+  if (erroVenda) throw new Error(`Falha ao registrar a venda de teste: ${erroVenda.message}`)
+
+  const { error: erroAbate } = await liberada.rpc('receber_pagamento_fiado', {
+    p_cliente_id: clienteId, p_valor: 10, p_forma: 'dinheiro', p_observacao: null,
+  })
+  if (erroAbate) throw new Error(`Falha ao abater o fiado de teste: ${erroAbate.message}`)
+})
+
+afterAll(async () => {
+  await limparRegistro(liberada, registro)
+})
 
 beforeAll(async () => {
   const { data, error } = await clienteAdmin().auth.admin.createUser({
@@ -41,7 +76,29 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  if (intrusoId) await clienteAdmin().auth.admin.deleteUser(intrusoId)
+  if (intrusoId) await ok(clienteAdmin().auth.admin.deleteUser(intrusoId), 'Limpeza da conta de teste')
+})
+
+const TABELAS = [
+  'marcas', 'tipos_peca', 'itens_estoque', 'vendas', 'venda_itens',
+  'movimentos_estoque', 'clientes', 'venda_pagamentos',
+  'pagamentos_fiado', 'profiles',
+] as const
+
+const VIEWS = [
+  'vw_vendas_mes', 'vw_receita_marca', 'vw_mais_vendidos',
+  'vw_estoque_parado', 'vw_estoque_negativo', 'vw_saldo_cliente',
+  'vw_pagamentos_mes',
+] as const
+
+// Controle positivo: "o intruso lê []" só prova a RLS se houver o que ler.
+// Sem isto, uma tabela vazia no banco deixava o teste verde com a RLS aberta.
+describe('conta liberada (controle)', () => {
+  it.each([...TABELAS, ...VIEWS])('lê %s', async (nome) => {
+    const { data, error } = await liberada.from(nome).select('*').limit(1)
+    expect(error).toBeNull()
+    expect(data).toHaveLength(1)
+  })
 })
 
 describe('conta autenticada mas não liberada', () => {
@@ -56,12 +113,6 @@ describe('conta autenticada mas não liberada', () => {
     expect(data?.ativo).toBe(false)
   })
 
-  const TABELAS = [
-    'marcas', 'tipos_peca', 'itens_estoque', 'vendas', 'venda_itens',
-    'movimentos_estoque', 'clientes', 'venda_pagamentos',
-    'pagamentos_fiado', 'profiles',
-  ] as const
-
   it.each(TABELAS)('não lê nada de %s', async (tabela) => {
     const { data, error } = await intruso.from(tabela).select('*').limit(1)
     // RLS sem policy aplicável devolve conjunto vazio, não erro.
@@ -69,20 +120,15 @@ describe('conta autenticada mas não liberada', () => {
     expect(data).toEqual([])
   })
 
-  const VIEWS = [
-    'vw_vendas_mes', 'vw_receita_marca', 'vw_mais_vendidos',
-    'vw_estoque_parado', 'vw_estoque_negativo', 'vw_saldo_cliente',
-    'vw_pagamentos_mes',
-  ] as const
-
   it.each(VIEWS)('não lê nada da view %s', async (view) => {
-    const { data } = await intruso.from(view).select('*').limit(1)
-    expect(data ?? []).toEqual([])
+    const { data, error } = await intruso.from(view).select('*').limit(1)
+    expect(error).toBeNull()
+    expect(data).toEqual([])
   })
 
   it('não escreve direto numa tabela de cadastro', async () => {
     const { error } = await intruso.from('marcas').insert({ nome: 'InvasorMarca' })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('conta sem acesso liberado')
   })
 
   it('não escreve pela RPC, que é security definer e passa por cima da RLS', async () => {
@@ -114,8 +160,9 @@ describe('conta autenticada mas não liberada', () => {
   it('passa a enxergar o catálogo assim que é liberada', async () => {
     await clienteAdmin().from('profiles').update({ ativo: true }).eq('id', intrusoId)
 
-    const { error } = await intruso.from('marcas').select('*').limit(1)
+    const { data, error } = await intruso.from('marcas').select('*').limit(1)
     expect(error).toBeNull()
+    expect(data).toHaveLength(1)
 
     const { error: erroEscrita } = await intruso
       .from('marcas').insert({ nome: `LiberadaTeste${crypto.randomUUID().slice(0, 8)}` })
@@ -123,7 +170,7 @@ describe('conta autenticada mas não liberada', () => {
     expect(erroEscrita).toBeNull()
 
     // Desfaz o que este teste criou — a suíte roda contra o banco real da loja.
-    await clienteAdmin().from('marcas').delete().like('nome', 'LiberadaTeste%')
-    await clienteAdmin().from('profiles').update({ ativo: false }).eq('id', intrusoId)
+    await ok(clienteAdmin().from('marcas').delete().like('nome', 'LiberadaTeste%'), 'Limpeza de marcas')
+    await ok(clienteAdmin().from('profiles').update({ ativo: false }).eq('id', intrusoId), 'Limpeza de profiles')
   })
 })

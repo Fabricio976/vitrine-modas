@@ -85,13 +85,39 @@ describe('entrar', () => {
     expect(estado).toEqual({ erro: 'E-mail ou senha incorretos.' })
   })
 
-  it('código de erro desconhecido cai no genérico, nunca quebra nem vaza detalhe interno', async () => {
-    const signInWithPassword = vi.fn(async () => ({ error: erroLogin('algo_que_nao_existe_ainda') }))
+  it('limite de e-mails também mostra a mensagem de muitas tentativas', async () => {
+    const signInWithPassword = vi.fn(async () => ({ error: erroLogin('over_email_send_rate_limit') }))
     clienteMock.mockResolvedValue({ auth: { signInWithPassword } } as never)
 
     const estado = await entrar({ erro: '' }, formularioLogin('loja@vitrinemodas.com', 'x'))
 
-    expect(estado).toEqual({ erro: 'E-mail ou senha incorretos.' })
+    expect(estado.erro).toMatch(/tentativa/i)
+  })
+
+  it('Supabase sem resposta não vira "senha incorreta" e fica registrado', async () => {
+    const semResposta = Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status: 0 })
+    const signInWithPassword = vi.fn(async () => ({ error: semResposta }))
+    clienteMock.mockResolvedValue({ auth: { signInWithPassword } } as never)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const estado = await entrar({ erro: '' }, formularioLogin('loja@vitrinemodas.com', 'x'))
+
+    expect(estado).toEqual({ erro: 'Não foi possível entrar agora. Tente de novo em instantes.' })
+    expect(log).toHaveBeenCalledWith(expect.any(String), semResposta)
+    log.mockRestore()
+  })
+
+  it('código desconhecido também não vira "senha incorreta" nem vaza detalhe interno', async () => {
+    const desconhecido = erroLogin('algo_que_nao_existe_ainda')
+    const signInWithPassword = vi.fn(async () => ({ error: desconhecido }))
+    clienteMock.mockResolvedValue({ auth: { signInWithPassword } } as never)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const estado = await entrar({ erro: '' }, formularioLogin('loja@vitrinemodas.com', 'x'))
+
+    expect(estado).toEqual({ erro: 'Não foi possível entrar agora. Tente de novo em instantes.' })
+    expect(log).toHaveBeenCalledWith(expect.any(String), desconhecido)
+    log.mockRestore()
   })
 
   it('login com sucesso redireciona para a tela de vender', async () => {

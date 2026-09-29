@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  clienteAutenticado, criarItemDeTeste, criarClienteDeTeste,
-  novoRegistro, limparRegistro, type RegistroDeTeste,
+  clienteAutenticado, criarItemComSaldo, criarClienteDeTeste,
+  novoRegistro, limparRegistro, ok, type RegistroDeTeste,
 } from './setup'
 
 let supabase: SupabaseClient
@@ -17,15 +17,8 @@ afterAll(async () => {
   await limparRegistro(supabase, registro)
 })
 
-async function itemComSaldo(preco: number, saldo: number) {
-  const { itemId } = await criarItemDeTeste(supabase, registro, preco)
-  if (saldo > 0) {
-    await supabase.rpc('dar_entrada', {
-      p_item_id: itemId, p_quantidade: saldo, p_tipo: 'entrada_manual',
-    })
-  }
-  return itemId
-}
+const itemComSaldo = (preco: number, saldo: number) =>
+  criarItemComSaldo(supabase, registro, preco, saldo)
 
 describe('registrar_venda com rateio', () => {
   it('aceita venda paga so em dinheiro', async () => {
@@ -94,15 +87,16 @@ describe('registrar_venda com rateio', () => {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100 }],
     })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('fiado sem cliente')
   })
 
   it('nao deixa rastro quando o rateio e invalido — a venda inteira volta atras', async () => {
     const itemId = await itemComSaldo(100, 3)
-    await supabase.rpc('registrar_venda', {
+    const { error } = await supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'dinheiro', valor: 90 }],
     })
+    expect(error?.message).toContain('pagamento nao fecha')
     const { data: item } = await supabase
       .from('itens_estoque').select('saldo').eq('id', itemId).single()
     expect(item!.saldo).toBe(3) // nada foi baixado
@@ -113,10 +107,10 @@ describe('receber_pagamento_fiado', () => {
   async function clienteDevendo(valor: number) {
     const itemId = await itemComSaldo(valor, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: valor, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor, cliente_id: clienteId }],
-    })
+    }))
     return clienteId
   }
 
@@ -169,7 +163,7 @@ describe('receber_pagamento_fiado', () => {
     const { error } = await supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 0, p_forma: 'pix', p_observacao: null,
     })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('valor invalido')
   })
 
   it('recusa pagar fiado com fiado', async () => {
@@ -177,7 +171,7 @@ describe('receber_pagamento_fiado', () => {
     const { error } = await supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 10, p_forma: 'fiado', p_observacao: null,
     })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('forma invalida para abater fiado')
   })
 })
 
@@ -193,13 +187,13 @@ describe('vw_saldo_cliente', () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
-    })
-    await supabase.rpc('receber_pagamento_fiado', {
+    }))
+    await ok(supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 40, p_forma: 'dinheiro', p_observacao: null,
-    })
+    }))
 
     const { data } = await supabase
       .from('vw_saldo_cliente').select('devido, pago, saldo').eq('id', clienteId).single()
@@ -212,13 +206,13 @@ describe('vw_saldo_cliente', () => {
     const itemId = await itemComSaldo(150, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 150, desconto_unitario: 0 }],
       p_pagamentos: [
         { forma: 'dinheiro', valor: 50 },
         { forma: 'fiado', valor: 100, cliente_id: clienteId },
       ],
-    })
+    }))
 
     const { data } = await supabase
       .from('vw_pagamentos_mes').select('forma, origem, no_caixa, total').eq('origem', 'venda')
@@ -237,29 +231,40 @@ describe('vw_saldo_cliente', () => {
   it('abate de fiado entra no caixa, marcado como abate e nao como venda', async () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
-    })
-    await supabase.rpc('receber_pagamento_fiado', {
-      p_cliente_id: clienteId, p_valor: 30, p_forma: 'dinheiro', p_observacao: null,
-    })
+    }))
 
-    const { data } = await supabase
-      .from('vw_pagamentos_mes').select('origem, no_caixa, total').eq('origem', 'abate_fiado')
-    expect((data ?? []).length).toBeGreaterThan(0)
-    expect(data!.every((r) => r.no_caixa === true)).toBe(true)
+    // Delta em volta do abate: a view soma o mês inteiro, e linhas de outros
+    // testes bastavam para um "tem pelo menos uma" sem este abate ter entrado.
+    const abates = () => ok(supabase
+      .from('vw_pagamentos_mes').select('no_caixa, total').eq('origem', 'abate_fiado'))
+    const soma = (linhas: { total: number }[]) => linhas.reduce((t, l) => t + Number(l.total), 0)
+    const antes = soma(await abates())
+
+    await ok(supabase.rpc('receber_pagamento_fiado', {
+      p_cliente_id: clienteId, p_valor: 30, p_forma: 'dinheiro', p_observacao: null,
+    }))
+
+    const depois = await abates()
+    expect(soma(depois) - antes).toBeCloseTo(30, 2)
+    expect(depois.every((r) => r.no_caixa === true)).toBe(true)
   })
 
   it('venda estornada cancela a divida que ela criou', async () => {
     const itemId = await itemComSaldo(100, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
-    const { data: vendaId } = await supabase.rpc('registrar_venda', {
+    const vendaId = await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'fiado', valor: 100, cliente_id: clienteId }],
-    })
-    await supabase.rpc('estornar_venda', { p_venda_id: vendaId })
+    }))
+    const { data: devendo } = await supabase
+      .from('vw_saldo_cliente').select('saldo').eq('id', clienteId).single()
+    expect(Number(devendo!.saldo)).toBe(100)
+
+    await ok(supabase.rpc('estornar_venda', { p_venda_id: vendaId }))
 
     const { data } = await supabase
       .from('vw_saldo_cliente').select('saldo').eq('id', clienteId).single()

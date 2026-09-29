@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro, criarMarcaETipo,
+  clienteAutenticado, clienteAdmin, novoRegistro, limparRegistro, criarMarcaETipo, ok,
   type RegistroDeTeste,
 } from './setup'
 
@@ -118,20 +118,20 @@ describe('codigos_identificacao', () => {
     const origem = await criarMarca(supabase, registro, 'CodIdentOrigem')
     const destino = await criarMarca(supabase, registro, 'CodIdentDestino')
     const criar = async (marca: string) => {
-      const { data } = await admin.from('itens_estoque').insert({
+      const item = await ok(admin.from('itens_estoque').insert({
         marca_id: marca, tipo_id: tipoId, tamanho: 'PP', preco_venda: 70, saldo: 1,
-      }).select('id').single()
-      registro.itens.push(data!.id)
-      return data!.id as string
+      }).select('id').single())
+      registro.itens.push(item.id)
+      return item.id as string
     }
     // Mais antigo primeiro: fundir_itens_duplicados mantém a linha criada há
     // mais tempo (array_agg ordenado por criado_em) — aqui, itemOrigem.
     const itemOrigem = await criar(origem)
     const itemDestino = await criar(destino)
-    await admin.from('codigos_identificacao').insert([
+    await ok(admin.from('codigos_identificacao').insert([
       { item_id: itemOrigem, codigo: 'DUP-A' },
       { item_id: itemDestino, codigo: 'DUP-B' },
-    ])
+    ]))
 
     const { error } = await supabase.rpc('fundir_marcas', { p_origem: origem, p_destino: destino })
     expect(error).toBeNull()
@@ -147,12 +147,12 @@ describe('codigos_identificacao', () => {
 
   it('distribuir_tamanhos leva o código da grade sortida para cada tamanho', async () => {
     const admin = clienteAdmin()
-    const { data: pendente } = await admin.from('itens_estoque').insert({
+    const pendente = await ok(admin.from('itens_estoque').insert({
       marca_id: marcaId, tipo_id: tipoId, tamanho: null,
       pendente_tamanho: true, preco_venda: 80, saldo: 3,
-    }).select('id').single()
-    registro.itens.push(pendente!.id)
-    await admin.from('codigos_identificacao').insert({ item_id: pendente!.id, codigo: 'GRADE-1' })
+    }).select('id').single())
+    registro.itens.push(pendente.id)
+    await ok(admin.from('codigos_identificacao').insert({ item_id: pendente.id, codigo: 'GRADE-1' }))
 
     const { error } = await supabase.rpc('distribuir_tamanhos', {
       p_item_pendente_id: pendente!.id,

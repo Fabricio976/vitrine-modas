@@ -1,20 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import {
-  classificarErro, ordenarParaEnvio, deveDesistir,
-  type VendaNaFila,
-} from '@/lib/offline/fila'
-
-function venda(over: Partial<VendaNaFila> = {}): VendaNaFila {
-  return {
-    id: '11111111-1111-4111-8111-111111111111',
-    criadoEm: '2026-08-17T18:00:00.000Z',
-    itens: [{ itemId: 'i1', quantidade: 1, precoUnitario: 100, descontoUnitario: 0 }],
-    pagamentos: [{ forma: 'avista', valor: 100 }],
-    tentativas: 0,
-    ultimoErro: null,
-    ...over,
-  }
-}
+import { classificarErro, ordenarParaEnvio, deveDesistir } from '@/lib/offline/fila'
+import { venda } from './_fixtures'
 
 describe('classificarErro', () => {
   it('trata falha de rede como repetir — a internet volta', () => {
@@ -22,8 +8,19 @@ describe('classificarErro', () => {
     expect(classificarErro(undefined, 'NetworkError when attempting to fetch resource')).toBe('repetir')
   })
 
+  // Cada navegador escreve a queda de rede de um jeito. Errar a do Safari fazia
+  // a venda do iPhone virar conflito e a fila deixar de parar na primeira falha.
+  it('reconhece a queda de rede do Safari, do polyfill do fetch e o timeout', () => {
+    expect(classificarErro(undefined, 'Load failed')).toBe('repetir')
+    expect(classificarErro(undefined, 'Network request failed')).toBe('repetir')
+    expect(classificarErro(undefined, 'The operation timed out: timeout')).toBe('repetir')
+  })
+
   it('trata erro de servidor como repetir', () => {
     expect(classificarErro('503', 'Service Unavailable')).toBe('repetir')
+    expect(classificarErro('504', 'Gateway Timeout')).toBe('repetir')
+    expect(classificarErro('408', 'Request Timeout')).toBe('repetir')
+    expect(classificarErro('429', 'Too Many Requests')).toBe('repetir')
     expect(classificarErro('PGRST301', 'JWT expired')).toBe('repetir')
   })
 
@@ -73,12 +70,5 @@ describe('deveDesistir', () => {
   it('para de tentar sozinho depois de 10 tentativas', () => {
     expect(deveDesistir(venda({ tentativas: 9 }))).toBe(false)
     expect(deveDesistir(venda({ tentativas: 10 }))).toBe(true)
-  })
-
-  it('desistir e parar de tentar automatico — a venda continua na fila, visivel', () => {
-    // Este teste existe para travar a semantica: `deveDesistir` nunca significa apagar.
-    const v = venda({ tentativas: 50 })
-    expect(deveDesistir(v)).toBe(true)
-    expect(v.itens).toHaveLength(1)
   })
 })

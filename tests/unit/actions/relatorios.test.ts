@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { resumoDoMes, receitaPorMarca, maisVendidos, estoqueParado, vendasPorDia } from '@/actions/relatorios'
-import { criarQueryMock, criarClienteMock } from './_supabase-mock'
+import { criarQueryMock, criarClienteMock, clienteComQuery } from './_supabase-mock'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
 const clienteMock = vi.mocked(criarClienteServidor)
@@ -94,11 +94,37 @@ describe('estoqueParado', () => {
     )
     expect(await estoqueParado()).toHaveLength(0)
   })
+
+  it('ordena do mais encalhado para o menos: "nunca vendeu" primeiro', async () => {
+    clienteMock.mockResolvedValue(
+      criarClienteMock({
+        from: () => criarQueryMock({
+          data: [
+            linha({ marca: 'Setenta', dias_sem_venda: 70, dias_desde_cadastro: 400 }),
+            linha({ marca: 'Nunca', dias_sem_venda: null, dias_desde_cadastro: 40 }),
+            linha({ marca: 'Noventa', dias_sem_venda: 90, dias_desde_cadastro: 400 }),
+          ],
+          error: null,
+        }),
+      }) as never,
+    )
+    expect((await estoqueParado()).map((i) => i.marca)).toEqual(['Nunca', 'Noventa', 'Setenta'])
+  })
 })
 
 describe('vendasPorDia', () => {
   it('lança quando o Supabase devolve erro', async () => {
     clienteMock.mockResolvedValue(criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }) }) as never)
     await expect(vendasPorDia()).rejects.toThrow('Não foi possível carregar as vendas por dia.')
+  })
+
+  it('soma só venda concluída — estornada não entra no gráfico', async () => {
+    const { cliente, from, query } = clienteComQuery({ data: [], error: null })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    await vendasPorDia()
+
+    expect(from).toHaveBeenCalledWith('vendas')
+    expect(query.chamadas).toContainEqual(['eq', 'status', 'concluida'])
   })
 })

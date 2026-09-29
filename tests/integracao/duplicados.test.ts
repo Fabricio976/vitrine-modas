@@ -132,7 +132,7 @@ describe('fundir_marcas', () => {
 
     const { error } = await supabase.rpc('fundir_marcas', { p_origem: marca, p_destino: marca })
 
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('origem e destino iguais')
   })
 })
 
@@ -211,6 +211,6 @@ describe('fundir_tipos', () => {
 
     const { error } = await supabase.rpc('fundir_tipos', { p_origem: tipo.id, p_destino: tipo.id })
 
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('origem e destino iguais')
   })
 })

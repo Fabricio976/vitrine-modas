@@ -9,6 +9,7 @@ export default defineConfig({
     // Uma conexão de banco por vez: os testes compartilham o mesmo projeto
     // Supabase, e execução paralela tornaria as contagens não determinísticas.
     fileParallelism: false,
+    env: { TZ: 'UTC' }, // mesmo motivo de vitest.config.mts
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

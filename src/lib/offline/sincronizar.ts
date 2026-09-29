@@ -163,10 +163,10 @@ async function enviar(venda: VendaNaFila): Promise<'ok' | 'repetir' | 'conflito'
  */
 export async function sincronizarFila(): Promise<number> {
   const fila = ordenarParaEnvio(await lerFila())
-  let pendentes = 0
+  let enviadas = 0
 
   for (const venda of fila) {
-    if (deveDesistir(venda)) { pendentes++; continue }
+    if (deveDesistir(venda)) continue
 
     const resultado = await enviar(venda)
 
@@ -174,6 +174,7 @@ export async function sincronizarFila(): Promise<number> {
       invalidarVendas()
       if (venda.pagamentos.some(p => p.forma === 'fiado')) invalidarFiado()
       await removerDaFila(venda.id)
+      enviadas++
       continue
     }
 
@@ -184,14 +185,16 @@ export async function sincronizarFila(): Promise<number> {
       tentativas: venda.tentativas + 1,
       ultimoErro: resultado === 'conflito' ? 'conflito' : 'sem conexão',
     })
-    pendentes++
 
     // Ordem importa: se a mais antiga nao subiu, parar aqui evita baixar o
     // estoque de uma venda posterior antes da anterior.
     if (resultado === 'repetir') break
   }
 
-  return pendentes
+  // Pelo que saiu, nao pelo que foi tentado: depois do `break` as vendas
+  // seguintes nem sao tentadas, e contar so as tentadas fazia a tela avisar
+  // "1 venda espera" com varias ainda na fila.
+  return fila.length - enviadas
 }
 
 /**

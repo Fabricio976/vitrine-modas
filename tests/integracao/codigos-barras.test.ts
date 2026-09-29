@@ -62,7 +62,7 @@ describe('codigos_barras', () => {
 
     // A PK e a garantia: um codigo apontando para duas pecas corromperia venda
     // em silencio, e o banco tem que recusar isso, nao a boa vontade do app.
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('codigos_barras_pkey')
   })
 
   it('preserva o vínculo quando itens duplicados são fundidos', async () => {
@@ -153,7 +153,7 @@ describe('codigos_barras', () => {
     const segunda = await supabase.rpc('importar_nota', {
       p_marca_id: marcaId, p_nf_chave: chave, p_linhas: [linha(`7894${sufixo}`)],
     })
-    expect(segunda.error).not.toBeNull()
+    expect(segunda.error?.message).toContain('nota ja importada')
 
     const { data: orfao } = await clienteAdmin()
       .from('codigos_barras').select('codigo').eq('codigo', `7894${sufixo}`).maybeSingle()

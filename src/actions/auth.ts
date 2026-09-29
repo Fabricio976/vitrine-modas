@@ -16,6 +16,12 @@ export type EstadoLogin = { erro: string }
 function mensagemDeErroLogin(erro: unknown): string {
   const codigo = (erro as { code?: unknown } | null)?.code
 
+  // "Senha incorreta" só para o código que diz isso. Supabase sem resposta
+  // (AuthRetryableFetchError, sem code) ou código novo não são senha errada:
+  // tratá-los assim fazia a atendente redigitar a senha certa até o bloqueio.
+  // Uma mensagem só para os dois: é server action, então se ela rodou a
+  // internet da loja está de pé — quem não alcançou o Supabase foi o servidor.
+  if (codigo === 'invalid_credentials') return 'E-mail ou senha incorretos.'
   if (codigo === 'email_not_confirmed') {
     return 'E-mail ainda não confirmado. Peça para a dona da loja confirmar seu acesso.'
   }
@@ -25,7 +31,9 @@ function mensagemDeErroLogin(erro: unknown): string {
   if (codigo === 'over_request_rate_limit' || codigo === 'over_email_send_rate_limit') {
     return 'Muitas tentativas seguidas. Aguarde um pouco e tente de novo.'
   }
-  return 'E-mail ou senha incorretos.'
+
+  console.error('entrar: falha de login não tratada —', erro)
+  return 'Não foi possível entrar agora. Tente de novo em instantes.'
 }
 
 export async function entrar(_estadoAnterior: EstadoLogin, formData: FormData): Promise<EstadoLogin> {

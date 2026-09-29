@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  clienteAutenticado, criarItemDeTeste, novoRegistro, limparRegistro,
+  clienteAutenticado, criarItemComSaldo, novoRegistro, limparRegistro, ok,
   type RegistroDeTeste,
 } from './setup'
 
@@ -17,15 +17,8 @@ afterAll(async () => {
   await limparRegistro(supabase, registro)
 })
 
-async function itemComSaldo(preco: number, saldo: number) {
-  const { itemId } = await criarItemDeTeste(supabase, registro, preco)
-  if (saldo > 0) {
-    await supabase.rpc('dar_entrada', {
-      p_item_id: itemId, p_quantidade: saldo, p_tipo: 'entrada_manual',
-    })
-  }
-  return itemId
-}
+const itemComSaldo = (preco: number, saldo: number) =>
+  criarItemComSaldo(supabase, registro, preco, saldo)
 
 const umItem = (itemId: string, preco: number) => [
   { item_id: itemId, quantidade: 1, preco_unitario: preco, desconto_unitario: 0 },
@@ -44,10 +37,11 @@ describe('venda online — a regra de saldo nao mudou', () => {
 
   it('nao deixa o saldo negativo pelo caminho normal', async () => {
     const itemId = await itemComSaldo(100, 1)
-    await supabase.rpc('registrar_venda', {
+    const { error } = await supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 2, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'dinheiro', valor: 200 }],
     })
+    expect(error?.message).toContain('estoque insuficiente')
     const { data } = await supabase.from('itens_estoque').select('saldo').eq('id', itemId).single()
     expect(data!.saldo).toBe(1)
   })
@@ -74,11 +68,11 @@ describe('venda offline', () => {
     const meuId = crypto.randomUUID()
     const quandoVendeu = '2026-08-16T14:32:00Z'
 
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: umItem(itemId, 100),
       p_pagamentos: [{ forma: 'dinheiro', valor: 100 }],
       p_venda_id: meuId, p_criado_em: quandoVendeu, p_origem: 'offline',
-    })
+    }))
 
     const { data } = await supabase.from('vendas').select('criado_em').eq('id', meuId).single()
     expect(new Date(data!.criado_em as string).toISOString()).toBe(new Date(quandoVendeu).toISOString())
@@ -93,7 +87,7 @@ describe('venda offline', () => {
       p_venda_id: meuId, p_criado_em: '2026-08-17T21:00:00Z', p_origem: 'offline',
     }
 
-    await supabase.rpc('registrar_venda', args)
+    await ok(supabase.rpc('registrar_venda', args))
     const { data: repetida, error } = await supabase.rpc('registrar_venda', args)
 
     expect(error).toBeNull()
@@ -128,11 +122,11 @@ describe('venda offline', () => {
     // por criado_em — soma de TODOS os deltas contra o saldo atual do item
     // vale sempre, porque cada delta foi aplicado atomicamente na sua vez.
     const itemId = await itemComSaldo(100, 1)
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 3, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'dinheiro', valor: 300 }],
       p_venda_id: crypto.randomUUID(), p_criado_em: '2026-08-17T21:00:00Z', p_origem: 'offline',
-    })
+    }))
 
     const { data: item } = await supabase
       .from('itens_estoque').select('saldo').eq('id', itemId).single()
@@ -146,11 +140,11 @@ describe('venda offline', () => {
 
   it('a peca de saldo negativo aparece na lista de conferir', async () => {
     const itemId = await itemComSaldo(100, 1)
-    await supabase.rpc('registrar_venda', {
+    await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 3, preco_unitario: 100, desconto_unitario: 0 }],
       p_pagamentos: [{ forma: 'dinheiro', valor: 300 }],
       p_venda_id: crypto.randomUUID(), p_criado_em: '2026-08-17T21:00:00Z', p_origem: 'offline',
-    })
+    }))
 
     const { data } = await supabase
       .from('vw_estoque_negativo').select('item_id, saldo').eq('item_id', itemId).single()
@@ -164,6 +158,6 @@ describe('venda offline', () => {
       p_pagamentos: [{ forma: 'dinheiro', valor: 100 }],
       p_venda_id: crypto.randomUUID(), p_criado_em: '2026-08-17T21:00:00Z', p_origem: 'sei_la',
     })
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('origem invalida')
   })
 })

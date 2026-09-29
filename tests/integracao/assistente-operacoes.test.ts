@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  clienteAutenticado, criarItemDeTeste, novoRegistro, limparRegistro, registrarItensDaMarca,
+  clienteAutenticado, criarItemDeTeste, novoRegistro, limparRegistro, registrarItensDaMarca, ok,
 } from './setup'
 
 describe('aplicar_edicao_cadastro_assistente', () => {
@@ -46,10 +46,10 @@ describe('aplicar_edicao_cadastro_assistente', () => {
     const { itemId, marcaId, tipoId } = await criarItemDeTeste(supabase, registro, 59.9)
 
     // Alguém editou o preço depois que a proposta foi montada.
-    await supabase.rpc('editar_item_estoque', {
+    await ok(supabase.rpc('editar_item_estoque', {
       p_item_id: itemId, p_marca_id: marcaId, p_tipo_id: tipoId,
       p_tamanho: 'M', p_preco: 69.9,
-    })
+    }))
 
     const { error } = await supabase.rpc('aplicar_edicao_cadastro_assistente', {
       p_itens: [{
@@ -91,10 +91,10 @@ describe('aplicar_edicao_cadastro_assistente', () => {
 
     // Segunda peça, mesma marca/tipo/tamanho, preço diferente: passar o item
     // acima para 55 vai colidir com ela.
-    const { data: ocupante } = await supabase.rpc('entrada_manual_item', {
+    const ocupante = await ok(supabase.rpc('entrada_manual_item', {
       p_marca_id: marcaId, p_tipo_id: tipoId, p_tamanho: 'M',
       p_preco: 55, p_quantidade: 1, p_custo: null, p_tipo: 'entrada_manual',
-    })
+    }))
     registro.itens.push(ocupante as string)
 
     const { data: operacaoId, error } = await supabase.rpc(
@@ -125,9 +125,9 @@ describe('aplicar_ajuste_saldo_assistente', () => {
 
   it('ajusta o saldo e grava anterior e novo', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 5, p_tipo: 'inventario_inicial',
-    })
+    }))
 
     const { data: operacaoId, error } = await supabase.rpc('aplicar_ajuste_saldo_assistente', {
       p_itens: [{ item_id: itemId, novo_saldo: 8, saldo_visto: 5 }],
@@ -150,9 +150,9 @@ describe('aplicar_ajuste_saldo_assistente', () => {
 
   it('recusa quando o saldo mudou desde a proposta', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 4, p_tipo: 'inventario_inicial',
-    })
+    }))
 
     const { error } = await supabase.rpc('aplicar_ajuste_saldo_assistente', {
       p_itens: [{ item_id: itemId, novo_saldo: 9, saldo_visto: 2 }],
@@ -177,9 +177,9 @@ describe('aplicar_exclusao_assistente', () => {
 
   it('desativa a peça e guarda o saldo que ela tinha', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 6, p_tipo: 'inventario_inicial',
-    })
+    }))
 
     const { data: operacaoId, error } = await supabase.rpc('aplicar_exclusao_assistente', {
       p_item_ids: [itemId], p_pedido: 'apaga essa peça', p_resumo: '1 peça',
@@ -241,9 +241,9 @@ describe('aplicar_distribuicao_assistente', () => {
 
   it('distribui e marca a operação como não reversível', async () => {
     const { itemId, marcaId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 5, p_tipo: 'inventario_inicial',
-    })
+    }))
 
     const { data: operacaoId, error } = await supabase.rpc('aplicar_distribuicao_assistente', {
       p_item_id: itemId,
@@ -268,13 +268,13 @@ describe('desfazer_operacao_assistente', () => {
 
   it('restaura o preço anterior e marca a operação como desfeita', async () => {
     const { itemId, marcaId, tipoId } = await criarItemDeTeste(supabase, registro, 79.9)
-    const { data: operacaoId } = await supabase.rpc('aplicar_edicao_cadastro_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_edicao_cadastro_assistente', {
       p_itens: [{
         item_id: itemId, marca_id: marcaId, tipo_id: tipoId, preco: 149.9,
         marca_id_visto: marcaId, tipo_id_visto: tipoId, preco_visto: 79.9,
       }],
       p_pedido: 'sobe para 149,90', p_resumo: '1 peça',
-    })
+    }))
 
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
@@ -294,22 +294,22 @@ describe('desfazer_operacao_assistente', () => {
   // ressuscitaria as peças vendidas no meio do caminho.
   it('desfaz saldo pelo delta, preservando venda ocorrida no meio', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 5, p_tipo: 'inventario_inicial',
-    })
+    }))
 
     // assistente sobe 5 → 12 (delta +7)
-    const { data: operacaoId } = await supabase.rpc('aplicar_ajuste_saldo_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_ajuste_saldo_assistente', {
       p_itens: [{ item_id: itemId, novo_saldo: 12, saldo_visto: 5 }],
       p_pedido: 'chegaram 7', p_resumo: '5 → 12',
-    })
+    }))
 
     // venda de 2 no meio: saldo vai a 10
-    await supabase.rpc('ajustar_saldo', {
+    await ok(supabase.rpc('ajustar_saldo', {
       p_item_id: itemId, p_novo_saldo: 10, p_motivo: 'Venda no balcão',
-    })
+    }))
 
-    await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    await ok(supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId }))
 
     const { data: item } = await supabase
       .from('itens_estoque').select('saldo').eq('id', itemId).single()
@@ -319,13 +319,13 @@ describe('desfazer_operacao_assistente', () => {
 
   it('reativa a peça excluída com o saldo que ela tinha', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 6, p_tipo: 'inventario_inicial',
-    })
+    }))
 
-    const { data: operacaoId } = await supabase.rpc('aplicar_exclusao_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_exclusao_assistente', {
       p_item_ids: [itemId], p_pedido: 'apaga', p_resumo: '1 peça',
-    })
+    }))
 
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
@@ -340,20 +340,20 @@ describe('desfazer_operacao_assistente', () => {
 
   it('exclui a peça que a entrada criou', async () => {
     const { marcaId, tipoId } = await criarItemDeTeste(supabase, registro)
-    const { data: operacaoId } = await supabase.rpc('aplicar_entrada_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_entrada_assistente', {
       p_itens: [{
         marca_id: marcaId, tipo_id: tipoId, tamanho: 'PP',
         preco: 59.9, quantidade: 3, custo: null,
       }],
       p_pedido: 'chegaram 3 PP', p_resumo: '3 peças',
-    })
+    }))
     await registrarItensDaMarca(supabase, registro, marcaId)
 
     const { data: log } = await supabase
       .from('operacoes_assistente_itens').select('item_id')
       .eq('operacao_id', operacaoId).eq('campo', 'criado').single()
 
-    await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    await ok(supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId }))
 
     const { data: item } = await supabase
       .from('itens_estoque').select('ativo, saldo').eq('id', log!.item_id).single()
@@ -363,14 +363,14 @@ describe('desfazer_operacao_assistente', () => {
 
   it('recusa desfazer operação não reversível', async () => {
     const { itemId, marcaId } = await criarItemDeTeste(supabase, registro)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 4, p_tipo: 'inventario_inicial',
-    })
-    const { data: operacaoId } = await supabase.rpc('aplicar_distribuicao_assistente', {
+    }))
+    const operacaoId = await ok(supabase.rpc('aplicar_distribuicao_assistente', {
       p_item_id: itemId,
       p_distribuicao: [{ tamanho: 'P', quantidade: 4 }],
       p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
     await registrarItensDaMarca(supabase, registro, marcaId)
 
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
@@ -382,15 +382,15 @@ describe('desfazer_operacao_assistente', () => {
 
   it('recusa desfazer duas vezes', async () => {
     const { itemId, marcaId, tipoId } = await criarItemDeTeste(supabase, registro, 39.9)
-    const { data: operacaoId } = await supabase.rpc('aplicar_edicao_cadastro_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_edicao_cadastro_assistente', {
       p_itens: [{
         item_id: itemId, marca_id: marcaId, tipo_id: tipoId, preco: 49.9,
         marca_id_visto: marcaId, tipo_id_visto: tipoId, preco_visto: 39.9,
       }],
       p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
 
-    await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    await ok(supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId }))
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
     })
@@ -441,9 +441,9 @@ describe('aplicar_custo_estimado_assistente', () => {
 
     // A nota chegou enquanto a pessoa lia a proposta: custo medido vale mais
     // que estimativa, e sobrescrever aqui destruiria dado bom.
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 2, p_tipo: 'entrada_nf', p_custo_unitario: 70,
-    })
+    }))
 
     const { error } = await supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
@@ -506,7 +506,7 @@ describe('aplicar_custo_estimado_assistente', () => {
       p_pedido: 'x', p_resumo: 'x',
     })
 
-    expect(error).not.toBeNull()
+    expect(error?.message).toContain('custo invalido')
 
     const { data: item } = await supabase
       .from('itens_estoque').select('custo_medio').eq('id', bom).single()
@@ -515,7 +515,7 @@ describe('aplicar_custo_estimado_assistente', () => {
 
   it('recusa peça inativa', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    await supabase.rpc('excluir_item_estoque', { p_item_id: itemId })
+    await ok(supabase.rpc('excluir_item_estoque', { p_item_id: itemId }))
 
     const { error } = await supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
@@ -550,9 +550,9 @@ describe('vw_pecas_sem_custo', () => {
   // tem custo real e a estimativa estragaria a média ponderada seguinte.
   it('exclui peça que teve entrada por nota, mesmo sem custo gravado', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 2, p_tipo: 'entrada_nf', p_custo_unitario: null,
-    })
+    }))
 
     const { data: item } = await supabase
       .from('itens_estoque').select('custo_medio').eq('id', itemId).single()
@@ -565,9 +565,9 @@ describe('vw_pecas_sem_custo', () => {
 
   it('mantém peça reposta à mão, que continua sem nota nenhuma', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 45)
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 3, p_tipo: 'entrada_manual', p_custo_unitario: null,
-    })
+    }))
 
     const { data } = await supabase
       .from('vw_pecas_sem_custo').select('item_id').eq('item_id', itemId)
@@ -576,9 +576,9 @@ describe('vw_pecas_sem_custo', () => {
 
   it('tira a peça da lista depois que a estimativa é aplicada', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    await supabase.rpc('aplicar_custo_estimado_assistente', {
+    await ok(supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
 
     const { data } = await supabase
       .from('vw_pecas_sem_custo').select('item_id').eq('item_id', itemId)
@@ -587,7 +587,7 @@ describe('vw_pecas_sem_custo', () => {
 
   it('exclui peça inativa', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    await supabase.rpc('excluir_item_estoque', { p_item_id: itemId })
+    await ok(supabase.rpc('excluir_item_estoque', { p_item_id: itemId }))
 
     const { data } = await supabase
       .from('vw_pecas_sem_custo').select('item_id').eq('item_id', itemId)
@@ -604,9 +604,9 @@ describe('desfazer_operacao_assistente: estimar_custo', () => {
 
   it('devolve a peça ao estado sem custo', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    const { data: operacaoId } = await supabase.rpc('aplicar_custo_estimado_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
 
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
@@ -624,13 +624,13 @@ describe('desfazer_operacao_assistente: estimar_custo', () => {
   // campo destruiria a parte medida junto com a deduzida.
   it('aborta quando o custo mudou depois da estimativa', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    const { data: operacaoId } = await supabase.rpc('aplicar_custo_estimado_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
 
-    await supabase.rpc('dar_entrada', {
+    await ok(supabase.rpc('dar_entrada', {
       p_item_id: itemId, p_quantidade: 2, p_tipo: 'entrada_nf', p_custo_unitario: 80,
-    })
+    }))
 
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
@@ -646,11 +646,11 @@ describe('desfazer_operacao_assistente: estimar_custo', () => {
 
   it('recusa desfazer duas vezes', async () => {
     const { itemId } = await criarItemDeTeste(supabase, registro, 160)
-    const { data: operacaoId } = await supabase.rpc('aplicar_custo_estimado_assistente', {
+    const operacaoId = await ok(supabase.rpc('aplicar_custo_estimado_assistente', {
       p_itens: [{ item_id: itemId, custo: 64.646 }], p_pedido: 'x', p_resumo: 'x',
-    })
+    }))
 
-    await supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId })
+    await ok(supabase.rpc('desfazer_operacao_assistente', { p_operacao_id: operacaoId }))
     const { error } = await supabase.rpc('desfazer_operacao_assistente', {
       p_operacao_id: operacaoId,
     })

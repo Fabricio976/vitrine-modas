@@ -37,6 +37,13 @@ describe('parsearNotaXml', () => {
     expect(cabecalho.chaveAcesso).toBe('23260802851704000101550010001639251303693599')
     expect(cabecalho.cnpj).toBe('02851704000101')
     expect(cabecalho.emitente).toBe('ONDAS IND.E COM.DE CONFECCOES LTDA.')
+    expect(cabecalho.marcaSugerida).toBe('Ondas')
+  })
+
+  // O vNF alimenta o aviso de divergência entre a soma das linhas e a nota:
+  // lido errado, vira nulo e o aviso some sem erro nenhum.
+  it('lê o valor total da nota', () => {
+    expect(cabecalho.valorTotal).toBe(3288.6)
   })
 
   it('não trata razão social como palpite confiável', () => {

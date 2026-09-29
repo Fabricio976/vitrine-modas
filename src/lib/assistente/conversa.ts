@@ -141,9 +141,26 @@ async function montarProposta(
   }
 
   if (nome === 'propor_fusao') {
+    // A fusão não tem desfazer. O nome que a tela mostra tem que ser o do id que
+    // vai ser aplicado, então vem do cadastro — o que o modelo escreveu podia
+    // anunciar uma marca e juntar outra. Alvo ou id que não existe vira erro
+    // para o modelo, nunca um palpite (antes, alvo inválido virava "marca").
+    const alvo = String(args.alvo ?? '')
+    if (alvo !== 'marca' && alvo !== 'tipo') {
+      throw new Error(`Alvo de fusão desconhecido: "${alvo}". Use "marca" ou "tipo".`)
+    }
+    const cadastro = alvo === 'marca' ? await dados.listarMarcas() : await dados.listarTipos()
+    const nomeDe = (id: string) => {
+      const achado = cadastro.find((c) => c.id === id)
+      if (!achado) {
+        throw new Error(`${alvo === 'marca' ? 'Marca não encontrada' : 'Tipo não encontrado'}: ${id}`)
+      }
+      return achado.nome
+    }
+
     const estoque = await dados.listarEstoque()
-    const alvo = args.alvo === 'tipo' ? 'tipo' : 'marca'
     const origemId = String(args.origemId ?? '')
+    const destinoId = String(args.destinoId ?? '')
     const afetadas = estoque.filter(
       (i) => (alvo === 'marca' ? i.marcaId : i.tipoId) === origemId,
     ).length
@@ -151,9 +168,9 @@ async function montarProposta(
     return montarPropostaFusao({
       alvo,
       origemId,
-      destinoId: String(args.destinoId ?? ''),
-      origemNome: String(args.origemNome ?? ''),
-      destinoNome: String(args.destinoNome ?? ''),
+      destinoId,
+      origemNome: nomeDe(origemId),
+      destinoNome: nomeDe(destinoId),
       pecasAfetadas: afetadas,
     })
   }

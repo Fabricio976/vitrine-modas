@@ -291,4 +291,124 @@ describe('conversarComGemini', () => {
     expect(enviado).toContain('olá')
     expect(enviado).toContain('e agora?')
   })
+
+  it('o primeiro modelo tem teto de 90s e o reserva herda o resto do orçamento', async () => {
+    let relogio = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => relogio)
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+
+    generateContent
+      .mockImplementationOnce(() => {
+        relogio = 900
+        return Promise.reject(new Error('{"error":{"code":503}}'))
+      })
+      .mockResolvedValueOnce({ functionCalls: [], candidates: [], text: 'respondi no reserva' })
+
+    const { conversarComGemini } = await import('@/lib/assistente/conversa')
+    await conversarComGemini([], 'x', dados)
+
+    // 90s de teto no primeiro; o reserva fica com 140s - 0,9s já gastos.
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([90_000, 139_100])
+    expect(generateContent.mock.calls[0][0].config.abortSignal).toBe(timeout.mock.results[0].value)
+    expect(generateContent.mock.calls[1][0].config.abortSignal).toBe(timeout.mock.results[1].value)
+  })
+})
+
+// Uma ferramenta de escrita por conversa; devolve as propostas e a resposta que
+// a ferramenta deu ao modelo (onde aparece o `error` quando a proposta é recusada).
+async function propor(dados: FonteDeDados, nome: string, args: Record<string, unknown>) {
+  generateContent
+    .mockResolvedValueOnce({ functionCalls: [{ name: nome, args }], text: '' })
+    .mockResolvedValueOnce({ functionCalls: [], text: 'ok' })
+
+  const { conversarComGemini } = await import('@/lib/assistente/conversa')
+  const { propostas } = await conversarComGemini([], 'x', dados)
+  const resposta = generateContent.mock.calls[1][0].contents
+    .flatMap((c: { parts?: unknown[] }) => c.parts ?? [])
+    .find((p: { functionResponse?: unknown }) => p.functionResponse)
+    .functionResponse.response
+  return { propostas, resposta }
+}
+
+// Estoque de 3 peças com marca e tipo cruzados: com uma peça só, "filtra pelos
+// ids do modelo" e "pega o estoque inteiro" davam a mesma proposta.
+describe('montagem da proposta a partir da ferramenta', () => {
+  const ESTOQUE = [
+    linha({ id: 'i1', marcaId: 'm1', tipoId: 't1', saldo: 2 }),
+    linha({ id: 'i2', marcaId: 'm1', tipoId: 't2', tipo: 'Camiseta', saldo: 4 }),
+    linha({ id: 'i3', marcaId: 'm2', marca: 'Hang Loose', tipoId: 't1', saldo: 1 }),
+  ]
+  const MARCAS = [{ id: 'm1', nome: 'Maresia' }, { id: 'm2', nome: 'Hang Loose' }]
+  const TIPOS = [{ id: 't1', nome: 'Shorts' }, { id: 't2', nome: 'Camiseta' }]
+
+  let dados: FonteDeDados
+
+  beforeEach(() => {
+    generateContent.mockReset()
+    process.env.GEMINI_API_KEY = 'chave-de-teste'
+    dados = fonteFalsa({
+      listarEstoque: vi.fn().mockResolvedValue(ESTOQUE),
+      listarMarcas: vi.fn().mockResolvedValue(MARCAS),
+      listarTipos: vi.fn().mockResolvedValue(TIPOS),
+    })
+  })
+
+  it('ajuste de saldo pega só as peças que o modelo escolheu', async () => {
+    const { propostas } = await propor(dados, 'propor_ajuste_saldo', { itemIds: ['i1', 'i3'], novoSaldo: 5 })
+
+    expect(propostas[0].payload).toEqual([
+      { itemId: 'i1', novoSaldo: 5, saldoVisto: 2 },
+      { itemId: 'i3', novoSaldo: 5, saldoVisto: 1 },
+    ])
+  })
+
+  it('exclusão pega só as peças que o modelo escolheu', async () => {
+    const { propostas } = await propor(dados, 'propor_exclusao', { itemIds: ['i2'] })
+
+    expect(propostas[0].payload).toEqual(['i2'])
+  })
+
+  it('custo estimado só sai para peça candidata, mesmo que o modelo mande outra', async () => {
+    dados.listarPecasSemCusto = vi.fn().mockResolvedValue([
+      { itemId: 'i1', marca: 'Maresia', tipo: 'Shorts', tamanho: 'M', preco: 160, saldo: 2 },
+      { itemId: 'i2', marca: 'Maresia', tipo: 'Camiseta', tamanho: 'M', preco: 100, saldo: 4 },
+    ])
+
+    const { propostas } = await propor(dados, 'propor_custo_estimado', { itemIds: ['i2', 'i3'] })
+
+    expect((propostas[0].payload as { itemId: string }[]).map((p) => p.itemId)).toEqual(['i2'])
+  })
+
+  it('fusão conta as peças da marca de origem', async () => {
+    const { propostas } = await propor(dados, 'propor_fusao', { alvo: 'marca', origemId: 'm1', destinoId: 'm2' })
+
+    expect(propostas[0].resumo).toMatch(/\(2 peças\)$/)
+  })
+
+  it('fusão mostra os nomes do banco, não os que o modelo escreveu', async () => {
+    const { propostas } = await propor(dados, 'propor_fusao', {
+      alvo: 'tipo', origemId: 't2', destinoId: 't1', origemNome: 'Boné', destinoNome: 'Qualquer',
+    })
+
+    expect(propostas[0].itens[0]).toMatchObject({ de: 'Camiseta', para: 'Shorts' })
+    expect(propostas[0].resumo).toBe('tipo "Camiseta" vira "Shorts" (1 peça)')
+  })
+
+  it('fusão com id que não existe volta como erro para o modelo, sem proposta', async () => {
+    const { propostas, resposta } = await propor(dados, 'propor_fusao', {
+      alvo: 'marca', origemId: 'm9', destinoId: 'm2',
+    })
+
+    expect(propostas).toEqual([])
+    expect(resposta.error).toContain('m9')
+  })
+
+  it('fusão com alvo desconhecido volta como erro, em vez de virar fusão de marca', async () => {
+    const { propostas, resposta } = await propor(dados, 'propor_fusao', {
+      alvo: 'cor', origemId: 'm1', destinoId: 'm2',
+    })
+
+    expect(propostas).toEqual([])
+    expect(resposta.error).toContain('cor')
+  })
 })
