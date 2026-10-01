@@ -9,7 +9,7 @@ import { AvisoErro } from '@/components/AvisoErro'
 import { Topo } from '@/components/Topo'
 import { Aviso } from '@/components/Aviso'
 import { plural } from '@/lib/plural'
-import { inicioDoMesNaLoja, FUSO_LOJA } from '@/lib/data'
+import { inicioDoMesNaLoja, dataNaLoja, FUSO_LOJA } from '@/lib/data'
 import { rotuloMes, mesAnterior, ultimosMeses } from '@/lib/mes'
 import { resumoDoMes, vendasPorDia, receitaPorMarca, type ResumoMes } from '@/actions/relatorios'
 import { listarVendasDoMes } from '@/actions/vendas'
@@ -29,16 +29,13 @@ function rotuloMesCurto(mesIso: string): string {
   return texto.replace('.', '')
 }
 
-function rotuloDiaCurto(dia: string): string {
-  return new Date(`${dia}T12:00:00Z`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: FUSO_LOJA })
-}
-
 type MesEvolucao = { mesIso: string; resumo: ResumoMes | null }
 
 export default function PaginaPainel() {
   const [aba, setAba] = useState<'mes' | 'evolucao'>('mes')
 
   const mesIso = inicioDoMesNaLoja()
+  const hoje = dataNaLoja()
   const mesAnteriorIso = mesAnterior(mesIso)
 
   const { data: resumoAtual, isLoading: l1, error: e1 } = useSWR(chaves.painelResumo(mesIso), () => resumoDoMes(mesIso))
@@ -167,13 +164,16 @@ export default function PaginaPainel() {
                   )
                 })}
               </div>
-              <div className="geixo">
-                <span>{diario.length > 0 ? rotuloDiaCurto(diario[0].dia) : ''}</span>
-                {diasSemVenda > 0 && (
-                  <span>{plural(diasSemVenda, 'dia')} sem venda</span>
-                )}
-                <span>hoje</span>
+              <div className="geixo colunas">
+                {diario.map((d) => (
+                  <span key={d.dia} className={d.dia === hoje ? 'hoje' : undefined}>
+                    {Number(d.dia.slice(8))}
+                  </span>
+                ))}
               </div>
+              {diasSemVenda > 0 && (
+                <div className="glegenda">{plural(diasSemVenda, 'dia')} sem venda</div>
+              )}
             </div>
           </>
         ) : (
@@ -198,7 +198,7 @@ export default function PaginaPainel() {
                   )
                 })}
               </div>
-              <div className="geixo seis">
+              <div className="geixo colunas">
                 {meses.map((m) => (
                   <span key={m.mesIso}>{rotuloMesCurto(m.mesIso)}</span>
                 ))}

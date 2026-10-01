@@ -70,9 +70,17 @@
   color: var(--txt3);
   letter-spacing: 0.03em;
 }
-.geixo.seis span {
+/* Um rótulo por barra: o mesmo gap das barras mantém cada um centrado na sua. */
+.geixo.colunas {
+  gap: 3px;
+}
+.geixo.colunas span {
   flex: 1;
   text-align: center;
+}
+.geixo .hoje {
+  color: var(--ouro);
+  font-weight: 700;
 }
 .glegenda {
   display: flex;

@@ -28,7 +28,6 @@ export function CampoTamanho({
           className="entrada"
           value={valor}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Tamanho"
         />
       ) : (
         <select className="entrada" value={valor} onChange={(e) => onChange(e.target.value)}>

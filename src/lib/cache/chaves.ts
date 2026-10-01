@@ -10,6 +10,7 @@ export const chaves = {
   painelResumo: (mesIso: string) => `painel:resumo:${mesIso}`,
   painelDiario: () => 'painel:diario',
   painelPorMarca: (mesIso: string) => `painel:marca:${mesIso}`,
+  painelPecasDaMarca: (mesIso: string, marcaId: string) => `painel:pecas-marca:${mesIso}:${marcaId}`,
   painelEvolucao: (mesesIso: string[]) => `painel:evolucao:${mesesIso.join(',')}`,
   reporParado: () => 'repor:parado',
   vendidosTop: () => 'vendidos:top',

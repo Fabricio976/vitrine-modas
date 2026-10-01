@@ -11,7 +11,9 @@ import { EstadoDados } from '@/components/EstadoDados'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Topo } from '@/components/Topo'
-import { IconeLupa, IconeSetaDireita, IconeCodigoBarras } from '@/components/Icones'
+import { IconeCodigoBarras } from '@/components/Icones'
+import { CampoBusca } from '@/components/CampoBusca'
+import { CabecalhoRecolhivel } from '@/components/CabecalhoRecolhivel'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
 import { CampoTamanho } from '@/components/CampoTamanho'
@@ -21,6 +23,7 @@ import { Contador } from '@/components/Contador'
 import { TelaPeca } from './TelaPeca'
 import { resolverCodigo, aprenderVinculo } from '@/lib/offline/sincronizar'
 import { normalizar } from '@/lib/texto'
+import { alternarNoConjunto } from '@/lib/conjunto'
 import { plural } from '@/lib/plural'
 import { acharColisao } from '@/lib/estoque/colisao'
 import { agruparEmPecas, type Peca } from '@/lib/estoque/agrupar-pecas'
@@ -69,15 +72,6 @@ export default function PaginaEstoque() {
     // Desconhecida: cadastro manual de sempre, segurando o codigo.
     setCodigoPendente(codigo)
     setPasso({ nome: 'lancar' })
-  }
-
-  function alternarMarca(marca: string) {
-    setMarcasExpandidas((atual) => {
-      const novo = new Set(atual)
-      if (novo.has(marca)) novo.delete(marca)
-      else novo.add(marca)
-      return novo
-    })
   }
 
   useEffect(() => {
@@ -203,19 +197,7 @@ export default function PaginaEstoque() {
         <button className="botao vazado" onClick={() => setPasso({ nome: 'bipando' })}>
           <IconeCodigoBarras width={17} height={17} /> Cadastrar pelo código na etiqueta
         </button>
-        <div className="campo relative">
-          <input
-            className="entrada pl-10"
-            placeholder="Buscar marca ou peça"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-          />
-          <span
-            className="glifo absolute left-[13px] top-1/2 -translate-y-1/2 w-[17px] h-[17px] text-txt3"
-          >
-            <IconeLupa width={17} height={17} />
-          </span>
-        </div>
+        <CampoBusca valor={busca} aoMudar={setBusca} placeholder="Buscar marca ou peça" />
 
         {filtrados.length === 0 ? (
           <div className="miolo-vazio">
@@ -228,17 +210,12 @@ export default function PaginaEstoque() {
               const recolhida = busca.trim() ? false : !marcasExpandidas.has(marca)
               return (
                 <div key={marca}>
-                  <button type="button" className="diadia" onClick={() => alternarMarca(marca)}>
-                    <span className="flex items-center gap-1.5">
-                      <IconeSetaDireita
-                        width={10}
-                        height={10}
-                        style={{ transform: recolhida ? 'none' : 'rotate(90deg)', transition: 'transform .15s', flexShrink: 0 }}
-                      />
-                      {marca}
-                    </span>
-                    <span className="soma">{plural(totalMarca, 'peça')}</span>
-                  </button>
+                  <CabecalhoRecolhivel
+                    titulo={marca}
+                    soma={plural(totalMarca, 'peça')}
+                    aberto={!recolhida}
+                    aoAlternar={() => setMarcasExpandidas((atual) => alternarNoConjunto(atual, marca))}
+                  />
                   {!recolhida && doMarca.map((peca) => (
                     <button key={peca.chave} className="linha-clicavel" onClick={() => setPasso({ nome: 'peca', peca })}>
                       <div className="info">
@@ -439,6 +416,7 @@ function TelaEditarPeca({
                 type="number"
                 min={0}
                 step="0.01"
+                inputMode="decimal"
                 value={preco}
                 onChange={(e) => setPreco(e.target.value)}
                 placeholder="0,00"
@@ -594,14 +572,12 @@ function TelaLancarMercadoria({
             setSugestaoMarca(null)
           }}
           opcoes={marcas.map((m) => m.nome)}
-          placeholder="Marca"
         />
         <CampoComSugestoes
           label="Tipo de peça"
           value={tipoTexto}
           onChange={setTipoTexto}
           opcoes={tipos.map((t) => t.nome)}
-          placeholder="Camiseta"
         />
 
         <SugestaoMarca
@@ -616,11 +592,11 @@ function TelaLancarMercadoria({
           campoTamanho
         ) : (
           <div className="dupla">
-            {campoTamanho}
             <div className="campo">
               <label>Quantidade</label>
               <Contador valor={quantidade} minimo={1} onMudar={setQuantidade} />
             </div>
+            {campoTamanho}
           </div>
         )}
         <div className="dupla">
@@ -631,9 +607,9 @@ function TelaLancarMercadoria({
               type="number"
               min={0}
               step="0.01"
+              inputMode="decimal"
               value={custo}
               onChange={(e) => setCusto(e.target.value)}
-              placeholder="0,00"
             />
           </div>
           <div className="campo">
@@ -643,9 +619,9 @@ function TelaLancarMercadoria({
               type="number"
               min={0}
               step="0.01"
+              inputMode="decimal"
               value={preco}
               onChange={(e) => setPreco(e.target.value)}
-              placeholder="0,00"
             />
           </div>
         </div>

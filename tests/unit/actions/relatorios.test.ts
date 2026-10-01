@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { criarClienteServidor } from '@/lib/supabase/server'
-import { resumoDoMes, receitaPorMarca, maisVendidos, estoqueParado, vendasPorDia } from '@/actions/relatorios'
+import {
+  resumoDoMes, receitaPorMarca, maisVendidos, estoqueParado, vendasPorDia, pecasVendidasDaMarca,
+} from '@/actions/relatorios'
 import { criarQueryMock, criarClienteMock, clienteComQuery } from './_supabase-mock'
 
 vi.mock('@/lib/supabase/server', () => ({ criarClienteServidor: vi.fn() }))
@@ -22,6 +24,67 @@ describe('receitaPorMarca', () => {
   it('lança quando o Supabase devolve erro', async () => {
     clienteMock.mockResolvedValue(criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }) }) as never)
     await expect(receitaPorMarca('2026-08-01')).rejects.toThrow('Não foi possível carregar a receita por marca.')
+  })
+
+  it('devolve o id da marca, que o fechamento usa para abrir as peças vendidas dela', async () => {
+    const { cliente, query } = clienteComQuery({
+      data: [{ marca_id: 'marca-1', marca: 'Maresia', receita: 150, pecas: 3 }],
+      error: null,
+    })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    expect(await receitaPorMarca('2026-08-01')).toEqual([{ marcaId: 'marca-1', marca: 'Maresia', receita: 150, pecas: 3 }])
+    expect(query.chamadas).toContainEqual(['select', expect.stringMatching(/\bmarca_id\b/)])
+  })
+})
+
+describe('pecasVendidasDaMarca', () => {
+  it('lança quando o Supabase devolve erro', async () => {
+    clienteMock.mockResolvedValue(criarClienteMock({ from: () => criarQueryMock({ data: null, error: { message: 'down' } }) }) as never)
+    await expect(pecasVendidasDaMarca('2026-08-01', 'marca-1')).rejects.toThrow(
+      'Não foi possível carregar as peças vendidas da marca.',
+    )
+  })
+
+  it('só busca itens de venda concluída, feita no mês pedido, da marca pedida', async () => {
+    const { cliente, from, query } = clienteComQuery({ data: [], error: null })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    await pecasVendidasDaMarca('2026-08-01', 'marca-1')
+
+    expect(from).toHaveBeenCalledWith('venda_itens')
+    expect(query.chamadas).toEqual(expect.arrayContaining([
+      ['select', expect.stringMatching(/vendas!inner\(/)],
+      ['select', expect.stringMatching(/itens_estoque!inner\(/)],
+      ['eq', 'vendas.status', 'concluida'],
+      ['gte', 'vendas.criado_em', '2026-08-01T00:00:00-03:00'],
+      ['lt', 'vendas.criado_em', '2026-09-01T00:00:00-03:00'],
+      ['eq', 'itens_estoque.marca_id', 'marca-1'],
+    ]))
+  })
+
+  it('cada peça sai com dia e hora da loja, a descrição do histórico e o valor pago, da venda mais recente para a mais antiga', async () => {
+    const { cliente } = clienteComQuery({
+      data: [
+        {
+          id: 'vi-1', quantidade: 2, preco_unitario: 50, desconto_unitario: 5,
+          vendas: { criado_em: '2026-08-17T01:30:00Z' }, // 22:30 do dia 16 na loja
+          itens_estoque: { tamanho: 'G', marcas: { nome: 'Maresia' }, tipos_peca: { nome: 'Camiseta' } },
+        },
+        {
+          id: 'vi-2', quantidade: 1, preco_unitario: 120, desconto_unitario: 0,
+          vendas: { criado_em: '2026-08-20T15:00:00Z' },
+          itens_estoque: { tamanho: null, marcas: { nome: 'Maresia' }, tipos_peca: { nome: 'Bermuda' } },
+        },
+      ],
+      error: null,
+    })
+    clienteMock.mockResolvedValue(cliente as never)
+
+    expect(await pecasVendidasDaMarca('2026-08-01', 'marca-1')).toEqual([
+      { id: 'vi-2', dia: '2026-08-20', hora: '12:00', descricao: '1× Bermuda Maresia', valor: 120 },
+      { id: 'vi-1', dia: '2026-08-16', hora: '22:30', descricao: '2× Camiseta Maresia G', valor: 90 },
+    ])
   })
 })
 

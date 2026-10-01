@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import useSWR from 'swr'
 import { chaves } from '@/lib/cache/chaves'
 import { invalidarVendas, invalidarFiado } from '@/lib/cache/invalidar'
@@ -245,13 +246,13 @@ export default function PaginaDia() {
 
       <div className="corpo comdoca">
         {!erroCarregamento && (
-          <div className="heroi">
-            <span className="rot">Vendido no mês</span>
+          <Link href={`/mais/fechamento?mes=${mesIso}&de=dia`} className="heroi block">
+            <span className="rot">Vendido no mês ›</span>
             <span className="cifra">R$ {formatarReal(receitaLiquida)}</span>
             <div className="apoio">
               {plural(pecas, 'peça')} · {plural(diasComVenda, 'dia')} com venda
             </div>
-          </div>
+          </Link>
         )}
 
         <EstadoDados erro={erroCarregamento} carregando={carregando}>

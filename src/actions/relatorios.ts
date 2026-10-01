@@ -1,7 +1,8 @@
 'use server'
 
 import { criarClienteServidor } from '@/lib/supabase/server'
-import { inicioDoMesNaLoja, inicioDoDiaNaLoja, dataNaLoja } from '@/lib/data'
+import { inicioDoMesNaLoja, inicioDoDiaNaLoja, dataNaLoja, horaNaLoja, limitesDoMesNaLoja } from '@/lib/data'
+import { descreverItemVendido, type ItemVendidoBruto } from '@/lib/venda/item-vendido'
 
 export type ResumoMes = {
   mes: string
@@ -16,7 +17,7 @@ export type ResumoMes = {
   pecasCustoEstimado: number
 }
 
-export type ReceitaMarca = { marca: string; receita: number; pecas: number }
+export type ReceitaMarca = { marcaId: string; marca: string; receita: number; pecas: number }
 
 export type MarcaMaisVendida = { marca: string; vendidas: number; receita: number }
 
@@ -52,7 +53,7 @@ export async function resumoDoMes(mesIso?: string): Promise<ResumoMes | null> {
 export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> {
   const supabase = await criarClienteServidor()
   const { data, error } = await supabase
-    .from('vw_receita_marca').select('marca, receita, pecas')
+    .from('vw_receita_marca').select('marca_id, marca, receita, pecas')
     .eq('mes', mesIso ?? inicioDoMesNaLoja())
     .order('receita', { ascending: false })
 
@@ -62,10 +63,59 @@ export async function receitaPorMarca(mesIso?: string): Promise<ReceitaMarca[]> 
   }
 
   return (data ?? []).map((r) => ({
+    marcaId: r.marca_id,
     marca: r.marca,
     receita: Number(r.receita ?? 0),
     pecas: Number(r.pecas ?? 0),
   }))
+}
+
+export type PecaVendida = { id: string; dia: string; hora: string; descricao: string; valor: number }
+
+type PecaVendidaBruta = ItemVendidoBruto & {
+  id: string
+  preco_unitario: number
+  desconto_unitario: number
+  vendas: { criado_em: string }
+}
+
+/**
+ * As peças que saíram da loja no mês, as mesmas que `vw_receita_marca` conta em
+ * `pecas`: venda concluída feita no mês. O valor de cada uma é o que ela custou
+ * na venda, não a receita do mês — fiado só vira receita quando é pago.
+ */
+export async function pecasVendidasDaMarca(mesIso: string, marcaId: string): Promise<PecaVendida[]> {
+  const supabase = await criarClienteServidor()
+  const { inicio, fim } = limitesDoMesNaLoja(mesIso)
+
+  // O filtro sobre tabela embutida só descarta a linha de venda_itens com
+  // `!inner`; sem ele o PostgREST devolve todos os itens, só com o embed nulo.
+  const { data, error } = await supabase
+    .from('venda_itens')
+    .select(`
+      id, quantidade, preco_unitario, desconto_unitario,
+      vendas!inner(criado_em),
+      itens_estoque!inner(tamanho, marcas(nome), tipos_peca(nome))
+    `)
+    .eq('vendas.status', 'concluida')
+    .gte('vendas.criado_em', inicio)
+    .lt('vendas.criado_em', fim)
+    .eq('itens_estoque.marca_id', marcaId)
+
+  if (error) {
+    console.error('pecasVendidasDaMarca:', error.message)
+    throw new Error('Não foi possível carregar as peças vendidas da marca.')
+  }
+
+  return ((data ?? []) as unknown as PecaVendidaBruta[])
+    .sort((a, b) => b.vendas.criado_em.localeCompare(a.vendas.criado_em))
+    .map((p) => ({
+      id: p.id,
+      dia: dataNaLoja(new Date(p.vendas.criado_em)),
+      hora: horaNaLoja(p.vendas.criado_em),
+      descricao: descreverItemVendido(p),
+      valor: (Number(p.preco_unitario) - Number(p.desconto_unitario)) * p.quantidade,
+    }))
 }
 
 // Marcas por quantidade vendida nos últimos 90 dias (mesma janela de vw_mais_vendidos), não por item

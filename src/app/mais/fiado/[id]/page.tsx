@@ -100,6 +100,7 @@ export default function PaginaClienteFiado() {
                 type="number"
                 min={0}
                 step="0.01"
+                inputMode="decimal"
                 value={valor}
                 onChange={(e) => setValor(e.target.value)}
                 placeholder="0,00"

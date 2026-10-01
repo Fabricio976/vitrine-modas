@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { plural } from '@/lib/plural'
+import { alternarNoConjunto } from '@/lib/conjunto'
 import { idsDaProposta, idsSelecionados } from '@/lib/assistente/selecao'
 import type { Proposta } from '@/lib/assistente/tipos'
 import { useEnvio } from '@/lib/useEnvio'
@@ -38,12 +39,7 @@ export function CartaoProposta({
   const selecionavel = todos.some((id) => id !== '')
 
   function alternar(itemId: string) {
-    setDesmarcados((atual) => {
-      const proximo = new Set(atual)
-      if (proximo.has(itemId)) proximo.delete(itemId)
-      else proximo.add(itemId)
-      return proximo
-    })
+    setDesmarcados((atual) => alternarNoConjunto(atual, itemId))
   }
 
   async function executar(acao: () => Promise<string | null>) {

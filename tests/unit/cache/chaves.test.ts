@@ -19,6 +19,7 @@ describe('chaves', () => {
     expect(chaves.painelResumo('2026-08-01')).toBe(chaves.painelResumo('2026-08-01'))
     expect(chaves.painelPorMarca('2026-08-01')).toBe(chaves.painelPorMarca('2026-08-01'))
     expect(chaves.painelEvolucao(['2026-06-01', '2026-07-01'])).toBe(chaves.painelEvolucao(['2026-06-01', '2026-07-01']))
+    expect(chaves.painelPecasDaMarca('2026-08-01', 'marca-1')).toBe(chaves.painelPecasDaMarca('2026-08-01', 'marca-1'))
     expect(chaves.fiadoExtrato('abc-123')).toBe(chaves.fiadoExtrato('abc-123'))
   })
 
@@ -27,6 +28,8 @@ describe('chaves', () => {
     expect(chaves.painelResumo('2026-08-01')).not.toBe(chaves.painelResumo('2026-07-01'))
     expect(chaves.painelPorMarca('2026-08-01')).not.toBe(chaves.painelPorMarca('2026-07-01'))
     expect(chaves.painelEvolucao(['2026-06-01', '2026-07-01'])).not.toBe(chaves.painelEvolucao(['2026-05-01', '2026-06-01']))
+    expect(chaves.painelPecasDaMarca('2026-08-01', 'marca-1')).not.toBe(chaves.painelPecasDaMarca('2026-07-01', 'marca-1'))
+    expect(chaves.painelPecasDaMarca('2026-08-01', 'marca-1')).not.toBe(chaves.painelPecasDaMarca('2026-08-01', 'marca-2'))
     expect(chaves.fiadoExtrato('abc-123')).not.toBe(chaves.fiadoExtrato('def-456'))
   })
 
@@ -41,6 +44,7 @@ describe('chaves', () => {
     expect(chaves.painelDiario()).toMatch(/^painel:/)
     expect(chaves.painelPorMarca('2026-08-01')).toMatch(/^painel:/)
     expect(chaves.painelEvolucao(['2026-08-01'])).toMatch(/^painel:/)
+    expect(chaves.painelPecasDaMarca('2026-08-01', 'marca-1')).toMatch(/^painel:/)
     expect(chaves.reporParado()).toMatch(/^repor:/)
     expect(chaves.vendidosTop()).toMatch(/^vendidos:/)
     expect(chaves.fiadoDevedores()).toMatch(/^fiado:/)

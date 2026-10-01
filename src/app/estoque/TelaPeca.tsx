@@ -245,6 +245,7 @@ export function TelaPeca({
               type="number"
               min={0}
               step="0.01"
+              inputMode="decimal"
               value={preco}
               onChange={(e) => setPreco(e.target.value)}
               placeholder="0,00"

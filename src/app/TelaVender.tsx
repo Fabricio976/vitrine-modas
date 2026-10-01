@@ -7,7 +7,8 @@ import { Carregando } from '@/components/Carregando'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Topo } from '@/components/Topo'
-import { IconeCheck, IconeLixeira, IconeLupa, IconeCodigoBarras } from '@/components/Icones'
+import { IconeCheck, IconeLixeira, IconeCodigoBarras } from '@/components/Icones'
+import { CampoBusca } from '@/components/CampoBusca'
 import { LeitorCodigo } from '@/components/LeitorCodigo'
 import { CampoComSugestoes } from '@/components/CampoComSugestoes'
 import { resolverCodigo, aprenderVinculo, venderAgora, atualizarRetrato } from '@/lib/offline/sincronizar'
@@ -77,6 +78,7 @@ export function TelaVender() {
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
   const [buscaCliente, setBuscaCliente] = useState('')
   const [buscaPeca, setBuscaPeca] = useState('')
+  const [buscaMarca, setBuscaMarca] = useState('')
   const envio = useEnvio()
   const [codigoPendente, setCodigoPendente] = useState<string | null>(null)
 
@@ -103,6 +105,7 @@ export function TelaVender() {
       // enviada, manter os itens visiveis venderia de novo o que ja saiu.
       // Nos demais passos, so volta a tela principal — o carrinho em
       // andamento continua ali para o funcionario retomar depois.
+      setBuscaMarca('')
       if (passo.nome === 'confirmado') novaVenda()
       else setPasso({ nome: 'marca' })
     }
@@ -133,6 +136,10 @@ export function TelaVender() {
     () => nomesUnicos(catalogo.filter((i) => i.saldo > 0), (i) => i.marca),
     [catalogo],
   )
+  const marcasFiltradas = useMemo(() => {
+    const termo = normalizar(buscaMarca)
+    return termo ? marcasDisponiveis.filter((m) => normalizar(m).includes(termo)) : marcasDisponiveis
+  }, [marcasDisponiveis, buscaMarca])
   const marcasCatalogo = useMemo(() => nomesUnicos(catalogo, (i) => i.marca), [catalogo])
   const tiposCatalogo = useMemo(() => nomesUnicos(catalogo, (i) => i.tipo), [catalogo])
 
@@ -351,13 +358,29 @@ export function TelaVender() {
           {marcasDisponiveis.length === 0 ? (
             <Aviso tom="atencao">Nenhuma marca com peça em estoque. Lance mercadoria em Estoque primeiro.</Aviso>
           ) : (
-            <div className="opcoes duas">
-              {marcasDisponiveis.map((marca) => (
-                <button key={marca} className="opcao centro" onClick={() => setPasso({ nome: 'peca', marca })}>
-                  {marca}
-                </button>
-              ))}
-            </div>
+            <>
+              <CampoBusca valor={buscaMarca} aoMudar={setBuscaMarca} placeholder="Buscar marca" />
+              {marcasFiltradas.length === 0 ? (
+                <div className="miolo-vazio">
+                  <div className="destaque">Nada encontrado</div>
+                </div>
+              ) : (
+                <div className="opcoes duas">
+                  {marcasFiltradas.map((marca) => (
+                    <button
+                      key={marca}
+                      className="opcao centro"
+                      onClick={() => {
+                        setBuscaMarca('')
+                        setPasso({ nome: 'peca', marca })
+                      }}
+                    >
+                      {marca}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
           {carrinho.length > 0 && (
             <button className="botao vazado menor" onClick={() => setPasso({ nome: 'carrinho' })}>
@@ -404,19 +427,7 @@ export function TelaVender() {
         <div className="corpo comdoca">
           <div className="passo">Qual peça?</div>
           {todasAsPecas.length > 6 && (
-            <div className="campo relative">
-              <input
-                className="entrada pl-10"
-                placeholder="Buscar peça"
-                value={buscaPeca}
-                onChange={(e) => setBuscaPeca(e.target.value)}
-              />
-              <span
-                className="glifo absolute left-[13px] top-1/2 -translate-y-1/2 w-[17px] h-[17px] text-txt3"
-              >
-                <IconeLupa width={17} height={17} />
-              </span>
-            </div>
+            <CampoBusca valor={buscaPeca} aoMudar={setBuscaPeca} placeholder="Buscar peça" />
           )}
           {pecas.length === 0 ? (
             <div className="miolo-vazio">
@@ -798,6 +809,7 @@ function TelaAjustePreco({
                 type="number"
                 min={0}
                 step="0.01"
+                inputMode="decimal"
                 value={valor === 0 ? '' : valor}
                 placeholder="0,00"
                 onChange={(e) => aoMudar(Math.max(0, Number(e.target.value) || 0))}
@@ -811,6 +823,7 @@ function TelaAjustePreco({
                 min={0}
                 max={semTeto ? undefined : 100}
                 step="0.1"
+                inputMode="decimal"
                 value={percentual === 0 ? '' : percentual}
                 placeholder="0"
                 onChange={(e) =>
@@ -977,6 +990,7 @@ function TelaPecaAvulsa({
             type="number"
             min={0}
             step="0.01"
+            inputMode="decimal"
             value={preco}
             onChange={(e) => setPreco(e.target.value)}
             placeholder="0,00"

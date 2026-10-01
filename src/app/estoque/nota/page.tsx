@@ -626,7 +626,7 @@ export default function PaginaNota() {
                 inputMode="decimal"
                 value={limiarPreco}
                 onChange={(e) => setLimiarPreco(e.target.value)}
-                placeholder="ex.: 70"
+                placeholder="R$ 0,00"
               />
               <button type="button" className="botao vazado menor" onClick={aplicarLimiar}>
                 Aplicar
@@ -766,6 +766,7 @@ export default function PaginaNota() {
                     type="number"
                     min={1}
                     step={1}
+                    inputMode="numeric"
                     value={l.quantidade}
                     // Linha que reúne mais de um tamanho não deixa editar o
                     // total: não há como saber de qual tamanho tirar a peça.
@@ -781,6 +782,7 @@ export default function PaginaNota() {
                     type="number"
                     min={0}
                     step="0.01"
+                    inputMode="decimal"
                     value={l.preco}
                     onChange={(e) => atualizarLinha(l.chave, { preco: Number(e.target.value.replace(',', '.')) || 0 })}
                     onBlur={(e) => {
