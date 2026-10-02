@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/lib/assistente/conversa', () => ({ conversarComGemini: vi.fn() }))
 
 import { conversarComGemini } from '@/lib/assistente/conversa'
-import { NenhumModeloRespondeu } from '@/lib/assistente/falhas'
+import { MENSAGEM_DA_FALHA, NenhumModeloRespondeu } from '@/lib/assistente/falhas'
 import { responder } from '@/lib/assistente/responder'
 import { fonteFalsa } from './fonte-falsa'
 
@@ -45,13 +45,17 @@ describe('responder', () => {
     expect(r.erro).not.toMatch(/tente de novo/i)
   })
 
+  // A causa registrada é o que separa "o Gemini falhou" de um erro do próprio
+  // `responder`: os dois caem no mesmo catch e na mesma mensagem genérica.
   it('devolve erro legível quando o Gemini falha, sem derrubar a tela', async () => {
     vi.mocked(conversarComGemini).mockRejectedValue(new Error('500 internal'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const r = await responder([], 'oi', dados)
 
-    expect(r.erro).toBeTruthy()
-    expect(r.resposta).toBeUndefined()
+    expect(r).toEqual({ erro: MENSAGEM_DA_FALHA.desconhecido })
+    expect(log).toHaveBeenCalledWith('conversar:', '500 internal')
+    log.mockRestore()
   })
 
   // Os dois que apareceram de verdade nos testes contra a API. A distinção

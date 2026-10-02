@@ -116,24 +116,37 @@ describe('receber_pagamento_fiado', () => {
 
   it('abate a divida sem virar receita', async () => {
     const clienteId = await clienteDevendo(100)
+    const outroClienteId = await clienteDevendo(100)
+    await ok(supabase.rpc('receber_pagamento_fiado', {
+      p_cliente_id: outroClienteId, p_valor: 10, p_forma: 'dinheiro', p_observacao: null,
+    }))
+
+    // O pagamento nao cria venda nova: a receita ja foi contada quando a peca
+    // saiu. A contagem e global, em volta da chamada: so o fiado guarda o
+    // cliente em venda_pagamentos (`fiado_tem_dono`), entao uma venda nova paga
+    // em dinheiro ficaria fora de um filtro por cliente. A suite de integracao
+    // roda em serie, e nada mais escreve entre as duas leituras.
+    const pagamentosDeVenda = async () => {
+      const { count, error } = await supabase
+        .from('venda_pagamentos').select('*', { count: 'exact', head: true })
+      if (error) throw new Error(`Falha ao contar venda_pagamentos: ${error.message}`)
+      return count!
+    }
+    const antes = await pagamentosDeVenda()
+
     const { error } = await supabase.rpc('receber_pagamento_fiado', {
       p_cliente_id: clienteId, p_valor: 40, p_forma: 'dinheiro', p_observacao: null,
     })
     expect(error).toBeNull()
+    expect(await pagamentosDeVenda() - antes).toBe(0)
 
-    // O pagamento nao cria venda nova: a receita ja foi contada quando a peca
-    // saiu. Escopado por cliente, nao por janela de tempo — a suite roda
-    // varios testes em paralelo/sequencia e um `count` global pegaria vendas
-    // de outros testes.
-    const { count: pagamentosDeVenda } = await supabase
-      .from('venda_pagamentos').select('*', { count: 'exact', head: true })
-      .eq('cliente_id', clienteId).eq('forma', 'fiado')
-    expect(pagamentosDeVenda).toBe(1) // so a venda original, nenhuma nova
-
-    const { count: abatimentos } = await supabase
+    // Cada abatimento fica com o proprio dono; o do outro cliente esta na
+    // tabela para o filtro por cliente fazer diferenca.
+    const abatimentosDe = async (id: string) => (await supabase
       .from('pagamentos_fiado').select('*', { count: 'exact', head: true })
-      .eq('cliente_id', clienteId)
-    expect(abatimentos).toBe(1) // o pagamento foi para a tabela certa
+      .eq('cliente_id', id)).count
+    expect(await abatimentosDe(clienteId)).toBe(1)
+    expect(await abatimentosDe(outroClienteId)).toBe(1)
   })
 
   it('abate a divida em avista', async () => {
@@ -206,6 +219,22 @@ describe('vw_saldo_cliente', () => {
     const itemId = await itemComSaldo(150, 5)
     const { clienteId } = await criarClienteDeTeste(supabase, registro)
 
+    // A view soma o mes inteiro, e as vendas de outros testes ja bastariam para
+    // as formas aparecerem nela: so a diferenca em volta desta venda prova o
+    // efeito dela. Em centavos, para a soma de reais nao deixar residuo de
+    // ponto flutuante na diferenca.
+    const totais = async () => {
+      const linhas = await ok(supabase
+        .from('vw_pagamentos_mes').select('origem, forma, no_caixa, total'))
+      const porLinha = new Map<string, number>()
+      for (const l of linhas) {
+        const chave = `${l.origem} ${l.forma} no_caixa=${l.no_caixa}`
+        porLinha.set(chave, (porLinha.get(chave) ?? 0) + Math.round(Number(l.total) * 100))
+      }
+      return porLinha
+    }
+    const antes = await totais()
+
     await ok(supabase.rpc('registrar_venda', {
       p_itens: [{ item_id: itemId, quantidade: 1, preco_unitario: 150, desconto_unitario: 0 }],
       p_pagamentos: [
@@ -214,18 +243,16 @@ describe('vw_saldo_cliente', () => {
       ],
     }))
 
-    const { data } = await supabase
-      .from('vw_pagamentos_mes').select('forma, origem, no_caixa, total').eq('origem', 'venda')
-
-    const formas = new Set((data ?? []).map((r) => r.forma))
-    // Fiado nao some do relatorio: ele e uma forma de pagamento e aparece.
-    expect(formas.has('fiado')).toBe(true)
-
-    // O que o separa das outras e a coluna, nao a ausencia.
-    const linhaFiado = (data ?? []).find((r) => r.forma === 'fiado')!
-    expect(linhaFiado.no_caixa).toBe(false)
-    const linhaDinheiro = (data ?? []).find((r) => r.forma === 'dinheiro')!
-    expect(linhaDinheiro.no_caixa).toBe(true)
+    const depois = await totais()
+    const mudou = Object.fromEntries([...new Set([...antes.keys(), ...depois.keys()])]
+      .map((chave) => [chave, (depois.get(chave) ?? 0) - (antes.get(chave) ?? 0)] as const)
+      .filter(([, diferenca]) => diferenca !== 0))
+    // Fiado nao some do relatorio: ele e uma forma de pagamento e aparece. O
+    // que o separa das outras e a coluna no_caixa, nao a ausencia.
+    expect(mudou).toEqual({
+      'venda fiado no_caixa=false': 10000,
+      'venda dinheiro no_caixa=true': 5000,
+    })
   })
 
   it('abate de fiado entra no caixa, marcado como abate e nao como venda', async () => {

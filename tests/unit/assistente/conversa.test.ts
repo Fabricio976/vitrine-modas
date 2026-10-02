@@ -54,6 +54,17 @@ describe('conversarComGemini', () => {
     expect(r.propostas).toHaveLength(0)
   })
 
+  // Sem isto, a ferramenta podia rodar e o resultado sumir no caminho: o modelo
+  // responderia sem ter visto o estoque, e os outros testes seguiam verdes.
+  it('devolve ao modelo o que a ferramenta de leitura achou', async () => {
+    const achado = { pecas: [linha({ id: 'i9' })], total: 1 }
+    vi.mocked(executarLeitura).mockResolvedValue(achado)
+
+    const { resposta } = await propor(dados, 'buscar_pecas', { marca: 'Maresia' })
+
+    expect(resposta).toEqual({ output: achado })
+  })
+
   // A falha precisa chegar ao modelo (para ele explicar) E ao usuário. O que
   // não pode acontecer é virar "tudo certo" silencioso.
   it('devolve o erro da ferramenta ao modelo em vez de abortar a conversa', async () => {
@@ -271,6 +282,7 @@ describe('conversarComGemini', () => {
   it('dá ao reserva o tempo que sobrou quando o primeiro falha na hora', async () => {
     let relogio = 0
     vi.spyOn(Date, 'now').mockImplementation(() => relogio)
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
 
     generateContent
       .mockImplementationOnce(() => {
@@ -284,6 +296,7 @@ describe('conversarComGemini', () => {
 
     expect(r.resposta).toBe('respondi no reserva')
     expect(generateContent).toHaveBeenCalledTimes(2)
+    expect(timeout).toHaveBeenNthCalledWith(2, 139_100) // 140s de orçamento - 0,9s gastos no primeiro
   })
 
   it('manda o histórico anterior junto', async () => {
@@ -324,7 +337,7 @@ describe('conversarComGemini', () => {
   })
 })
 
-// Uma ferramenta de escrita por conversa; devolve as propostas e a resposta que
+// Uma ferramenta por conversa; devolve as propostas e a resposta que
 // a ferramenta deu ao modelo (onde aparece o `error` quando a proposta é recusada).
 async function propor(dados: FonteDeDados, nome: string, args: Record<string, unknown>) {
   generateContent
@@ -355,6 +368,7 @@ describe('montagem da proposta a partir da ferramenta', () => {
 
   beforeEach(() => {
     generateContent.mockReset()
+    vi.mocked(executarLeitura).mockReset()
     process.env.GEMINI_API_KEY = 'chave-de-teste'
     dados = fonteFalsa({
       listarEstoque: vi.fn().mockResolvedValue(ESTOQUE),
@@ -441,8 +455,6 @@ describe('montagem da proposta a partir da ferramenta', () => {
   })
 
   it('ferramenta de leitura também é conferida, antes de executar', async () => {
-    vi.mocked(executarLeitura).mockClear()
-
     const { resposta } = await propor(dados, 'pesquisar_na_web', {})
 
     expect(executarLeitura).not.toHaveBeenCalled()

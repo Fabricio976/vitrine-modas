@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { Aviso } from '@/components/Aviso'
 import { AvisoErro } from '@/components/AvisoErro'
-import { entrar, type EstadoLogin } from '@/actions/auth'
+import { entrar, type EstadoLogin } from '@/lib/sessao/entrar'
 import { contarFila } from '@/lib/offline/deposito'
 import { mensagemFilaPendente } from '@/lib/sessao/mensagens'
 

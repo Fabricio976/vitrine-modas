@@ -10,6 +10,7 @@ export default defineConfig({
     // Supabase, e execução paralela tornaria as contagens não determinísticas.
     fileParallelism: false,
     env: { TZ: 'UTC' }, // mesmo motivo de vitest.config.mts
+    expect: { requireAssertions: true }, // mesmo motivo de vitest.config.mts
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

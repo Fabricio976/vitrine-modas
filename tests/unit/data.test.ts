@@ -52,14 +52,12 @@ describe('limitesDoMesNaLoja', () => {
   afterEach(() => vi.useRealTimers())
 
   it('calcula os limites a partir do mês pedido, não do relógio no momento da chamada', () => {
-    // O Brasil não tem horário de verão hoje, então -03:00 vale para
-    // qualquer mês testável agora — este teste não prova a diferença de
-    // deslocamento entre "agora" e o mês consultado (só um outro fuso com
-    // DST provaria isso). O que ele garante é que o resultado não muda
-    // conforme o relógio do sistema, que é a regressão que causava o bug:
-    // usar `new Date()` para calcular o deslocamento em vez de uma data
-    // dentro do próprio mês consultado.
-    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
+    // A regressão era usar `new Date()` para calcular o deslocamento, em vez de
+    // uma data dentro do mês consultado. Ela só aparece com o relógio num
+    // instante de deslocamento diferente do mês: em 2018-12 São Paulo estava no
+    // horário de verão (-02:00), e o código errado devolveria -02:00 aqui.
+    // Com um relógio em -03:00 (hoje, 2030) o código errado passava igual.
+    vi.setSystemTime(new Date('2018-12-15T12:00:00Z'))
     expect(limitesDoMesNaLoja('2026-08-01')).toEqual({
       inicio: '2026-08-01T00:00:00-03:00',
       fim: '2026-09-01T00:00:00-03:00',
