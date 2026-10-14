@@ -17,9 +17,11 @@ O sistema pode ser acessado pelo navegador e instalado no celular, oferecendo um
 
 ## Feito para a rotina da loja
 
-A interface foi desenvolvida pensando no uso diário no balcão, com navegação adaptada para celulares e computadores, controles adequados para telas sensíveis ao toque e leitura de códigos de barras pela câmera do celular.
+A interface foi desenvolvida pensando no uso diário no balcão, com navegação adaptada para celulares, controles adequados para telas sensíveis ao toque e leitura de códigos de barras pela câmera do celular.
 
-O sistema também oferece suporte ao uso offline, armazenando operações pendentes no dispositivo para sincronizá-las quando a conexão com a internet for restabelecida.
+Outro ponto importante é o funcionamento offline. O sistema armazena operações pendentes no dispositivo e sincroniza os dados quando a conexão é restabelecida, reduzindo a dependência de uma internet constante.
+
+O projeto nasceu de uma necessidade real de uma loja local e vem sendo utilizado na prática, permitindo desenvolver e ajustar funcionalidades a partir das necessidades do dia a dia.
 
 ## Tecnologias utilizadas
 
