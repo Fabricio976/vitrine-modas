@@ -1,117 +1,125 @@
 # Vitrine Modas
 
-Sistema de gestão de loja de roupas (estoque, vendas, fiado, catálogo), construído como PWA offline-first.
+Sistema de gestão de estoque desenvolvido para uma loja de roupas local, já em funcionamento.
 
-## Arquitetura
+O Vitrine Modas foi criado para facilitar a rotina da loja, reunindo em um só lugar o controle de produtos, as vendas, as compras fiadas e o catálogo de roupas.
 
-### Offline-first (PWA)
-O app é uma Progressive Web App com suporte offline completo:
-- `sincronizador.tsx` — componente raiz que sincroniza operações pendentes
-- `lib/offline/` — fila de operações com IndexedDB (`deposito.ts`, `fila.ts`, `sincronizar.ts`, `vinculos.ts`)
-- Manifest PWA com ícone e configuração de app instalável
+O sistema pode ser acessado pelo navegador e instalado no celular, oferecendo uma interface adaptada para diferentes tamanhos de tela e suporte ao uso offline. Diferente do design apenas responsivo (que estica e encolhe o mesmo site para se adequar ao PC ou celular), o sistema foi programado puramente para a experiência móvel. Se você abri-lo no computador, ele ainda manterá o comportamento e o formato visual de um celular (centralizado em uma coluna vertical na tela).
+#### O que o sistema faz
 
-### Lógica no banco (fat database)
-As regras de negócio de escrita vivem como RPCs do PostgreSQL (Supabase), não no código TypeScript. O servidor Next.js atua como um intermediário fino que traduz erros e revalida cache.
+- **Estoque:** cadastro e controle dos produtos e suas quantidades.
+- **Vendas:** registro das vendas realizadas no balcão.
+- **Fiado:** controle das compras a prazo e dos valores pendentes.
+- **Catálogo:** consulta aos produtos cadastrados.
+- **Leitura de código de barras:** utiliza a câmera do celular para identificar códigos de barras e agilizar a consulta e a operação com produtos.
+- **Entrada por nota fiscal:** leitura de arquivos XML e PDF para facilitar o cadastro de mercadorias, com auxílio de IA quando necessário.
+- **Assistente de estoque com IA:** consulta informações e sugere operações, que precisam ser confirmadas antes de serem aplicadas.
 
-### Mobile-first para balcão
-- `maximumScale: 1` para evitar zoom no iOS
-- Componentes pensados para uso em balcão de loja (leitor de código de barras, interface touch)
-- Tudo em português brasileiro (nomes de funções, rotas, comentários)
+## Feito para a rotina da loja
 
-### IA integrada
-A leitura da nota fiscal é determinística primeiro (`src/lib/nf/index.ts`): o XML da NF-e vai direto para o parser, e o PDF da DANFE passa por um parser de texto que reconhece o fornecedor principal da loja. O Google GenAI SDK (`@google/genai`, `src/lib/nf/gemini.ts`) só entra quando o parser não reconhece nada — layout de emitente desconhecido ou PDF sem camada de texto.
+A interface foi desenvolvida pensando no uso diário no balcão, com navegação adaptada para celulares e computadores, controles adequados para telas sensíveis ao toque e leitura de códigos de barras pela câmera do celular.
 
-O mesmo SDK move o assistente de estoque (abaixo). No free tier do Gemini a cota diária se esgota em poucas mensagens de conversa.
+O sistema também oferece suporte ao uso offline, armazenando operações pendentes no dispositivo para sincronizá-las quando a conexão com a internet for restabelecida.
 
-### O assistente roda numa Edge Function, não no Next
-A conversa do assistente (`/assistente`) fica em `supabase/functions/assistente/`,
-e não numa server action, por um limite medido: a função do Netlify morre em
-**10s** no plano Free, e uma conversa com tool calling leva de 30s a 90s. A Edge
-Function do Supabase tem **150s** de wall clock, e o teto de CPU (2s) não conta
-espera de rede.
+## Tecnologias utilizadas
 
-O código é o MESMO do Next: `responder`, `conversa`, `proposta` e `falhas` são
-importados de `src/` pelo import map do `deno.json`. O único módulo escrito para
-o Deno é `fonte-supabase.ts`, porque o acesso a dados do Next depende de
-`next/headers`. Por isso `supabase/functions` fica fora do `tsconfig.json`.
+- Next.js 16 e React 19
+- TypeScript
+- Supabase e PostgreSQL
+- Tailwind CSS 4
+- IndexedDB para armazenamento local
+- Google GenAI SDK para funcionalidades de inteligência artificial
+- Vitest para testes automatizados
 
-**Escrever continua fora dali**: a função só produz propostas. Aplicar é a server
-action `aplicarProposta`, disparada pelo toque da pessoa sobre ids reais.
+## Executar o projeto
 
-Deploy da função é separado do deploy do site:
-
-```bash
-npx supabase functions deploy assistente --project-ref cajxluldkfqsmhvvhgup
-npx supabase secrets set GEMINI_API_KEY="..."   # uma vez, e a cada troca de chave
-```
-
-Com o `.env.local` padrão (que aponta para produção), `npm run dev` já usa a
-função publicada — não é preciso subir nada. Só quem estiver usando o **banco
-local** precisa da função local também:
-
-```bash
-docker run --rm -p 8787:8000 --add-host=host.docker.internal:host-gateway   -v "$(pwd):/app" -w /app   -e SUPABASE_URL="http://host.docker.internal:54321"   -e SUPABASE_ANON_KEY="<anon key demo>" -e GEMINI_API_KEY="..."   denoland/deno:latest run --allow-all   --config supabase/functions/assistente/deno.json supabase/functions/assistente/index.ts
-```
-
-`supabase functions serve` **não** funciona aqui: ele exige `supabase start`,
-que este projeto aposentou em favor do `docker-compose.yml` próprio.
-
-## Como rodar
+É necessário ter Node.js, npm e, para utilizar o banco local, Docker instalado.
 
 ```bash
 npm install
 npm run dev
 ```
 
-O dev server sobe com HTTPS experimental (`--experimental-https`, necessário para a leitura de código de barras pela câmera). Abra `https://localhost:3000`.
+O servidor de desenvolvimento utiliza HTTPS experimental para permitir o acesso à câmera. Depois de iniciado, acesse:
 
-### Banco local (Docker)
+`https://localhost:3000`
 
-O `.env.local` aponta para o Supabase de **produção**. Para mexer na UI sem tocar
-nos dados da loja, suba a stack local com `npm run db:local` e passe as
-variáveis inline (elas têm precedência sobre o `.env.local`):
+**Atenção:** a configuração padrão do `.env.local` aponta para o banco de produção. Para desenvolver sem interferir nos dados da loja, utilize o ambiente local descrito abaixo.
 
-```bash
-npm run db:local          # primeira vez: npm run db:local:migrate depois
-NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321" \
-NEXT_PUBLIC_SUPABASE_ANON_KEY="<anon key das chaves demo do docker-compose.yml>" \
-npm run dev
-```
+## Ambiente local
 
-A stack é descrita em `docker-compose.yml` e sobe só o que o app usa — Postgres
-(`:54322`), Auth, PostgREST, um gateway nginx (`:54321`) e o Studio (`:54323`).
-Todos os serviços são `restart: "no"`, então **nada sobe junto com o Docker
-Desktop**: ligue com `npm run db:local` (ou o botão de play do grupo
-`vitrine-modas`) e desligue com `npm run db:local:stop`.
-
-O Studio e o pg-meta respondem por ~400 MB dos ~530 MB da stack. Quando só
-precisar do app rodando, suba o essencial (~130 MB):
+O projeto possui uma configuração Docker para executar uma instância local do banco de dados e dos serviços necessários.
 
 ```bash
-docker compose up -d db auth rest gateway
+npm run db:local
+npm run db:local:migrate
 ```
 
-### Scripts
+Em seguida, inicie o Next.js com as variáveis de ambiente apontando para a instância local, conforme as instruções abaixo.
 
-| Script | Descrição |
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 npm run dev
+```
+
+Configure também `NEXT_PUBLIC_SUPABASE_ANON_KEY` com a chave de demonstração correspondente ao ambiente local.
+
+Para encerrar os serviços:
+
+```bash
+npm run db:local:stop
+```
+
+## Scripts disponíveis
+
+| Comando | Finalidade |
 | --- | --- |
-| `npm run dev` | servidor de desenvolvimento |
-| `npm run build` / `npm start` | build e produção |
-| `npm run lint` | ESLint |
-| `npm test` / `npm run test:watch` | testes unitários (Vitest) |
-| `npm run test:db` | testes de integração contra o banco do `.env.local` — que é **produção** |
-| `npm run test:db:local` | testes de integração no banco local (Docker) |
-| `npm run db:link` | vincula o projeto Supabase local |
-| `npm run db:push` | aplica migrações pendentes no Supabase |
-| `npm run db:local` | sobe o Supabase local (Docker) |
-| `npm run db:local:stop` | para o Supabase local, preservando os dados |
-| `npm run db:local:migrate` | aplica as migrações no banco local |
-| `npm run db:local:reset` | apaga o banco local e recria do zero |
-| `npm run deploy` | build e deploy em produção (Netlify) |
+| `npm run dev` | Inicia o ambiente de desenvolvimento |
+| `npm run build` | Gera a versão de produção |
+| `npm start` | Inicia a aplicação de produção |
+| `npm run lint` | Verifica problemas de lint |
+| `npm test` | Executa os testes unitários |
+| `npm run test:watch` | Executa os testes em modo de observação |
+| `npm run test:db:local` | Executa testes de integração no banco local |
+| `npm run db:local` | Inicia o ambiente local |
+| `npm run db:local:stop` | Encerra o ambiente local |
+| `npm run db:local:migrate` | Aplica as migrações no banco local |
+| `npm run db:local:reset` | Recria o banco local do zero |
+| `npm run db:push` | Aplica migrações no Supabase vinculado |
+| `npm run deploy` | Gera o build e realiza o deploy no Netlify |
 
-## Stack
+## Detalhes da implementação
 
-- Next.js 16 + React 19
-- Supabase (PostgreSQL + Auth)
-- Tailwind CSS 4
-- Google GenAI SDK
+### Aplicação offline-first
+
+O Vitrine Modas é uma PWA (*Progressive Web App*), que pode ser instalada no celular ou computador. O armazenamento local utiliza IndexedDB para manter operações pendentes e permitir a sincronização posterior.
+
+Os principais arquivos dessa parte estão em `lib/offline/`, com módulos responsáveis pelo armazenamento, pela fila de operações, pela sincronização e pelos vínculos entre registros locais e remotos.
+
+### Regras de negócio no PostgreSQL
+
+As operações de escrita e suas regras de negócio ficam principalmente em funções RPC do PostgreSQL. O Next.js atua como intermediário, tratando as respostas, traduzindo erros e atualizando o cache da aplicação.
+
+### Assistente de estoque
+
+O assistente utiliza o Google GenAI SDK e roda em uma Supabase Edge Function. Essa separação permite executar conversas que podem levar mais tempo do que o limite disponível para funções do Netlify no plano utilizado.
+
+A função gera propostas de operações, mas não altera diretamente o estoque. A aplicação efetiva da proposta ocorre por meio de uma server action, após a confirmação de quem está utilizando o sistema.
+
+O código compartilhado entre o Next.js e a Edge Function fica em `src/`, enquanto o acesso específico aos dados no ambiente Deno é implementado separadamente.
+
+### Leitura de notas fiscais
+
+O processamento tenta primeiro interpretar os arquivos sem utilizar IA. Os XMLs de NF-e são tratados por um parser específico, enquanto os PDFs da DANFE passam por extração e interpretação de texto.
+
+A IA é utilizada como alternativa quando os métodos determinísticos não conseguem reconhecer o documento, como em layouts de fornecedores desconhecidos ou PDFs sem camada de texto.
+
+### Deploy do assistente
+
+O deploy da função é independente do deploy do site.
+
+```bash
+npx supabase functions deploy assistente --project-ref SEU_PROJECT_REF
+npx supabase secrets set GEMINI_API_KEY="SUA_CHAVE"
+```
+
+A chave deve ser configurada como segredo no projeto Supabase. Não a exponha no código do frontend ou em arquivos versionados.
