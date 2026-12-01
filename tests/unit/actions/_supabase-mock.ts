@@ -36,8 +36,10 @@ export function criarQueryMock(resultado: ResultadoSupabase) {
 export function criarClienteMock(opts: {
   from?: (tabela: string) => unknown
   rpc?: (fn: string, args: unknown) => Promise<ResultadoSupabase>
+  auth?: unknown
 }) {
   return {
+    auth: opts.auth ?? { getUser: () => Promise.resolve({ data: { user: { id: 'usuario-teste' } }, error: null }) },
     from: opts.from ?? (() => criarQueryMock({ data: null, error: null })),
     rpc: opts.rpc ?? (() => Promise.resolve({ data: null, error: null })),
   }

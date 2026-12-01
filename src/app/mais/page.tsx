@@ -37,6 +37,9 @@ export default function PaginaMais() {
           <Link href="/mais/fechamento" className="opcao">
             Fechamento do mês <span className="contagem">›</span>
           </Link>
+          <Link href="/mais/simular" className="opcao">
+            Simular preços <span className="contagem">›</span>
+          </Link>
           <Link href="/mais/repor" className="opcao">
             O que repor <span className="contagem">›</span>
           </Link>

@@ -18,43 +18,18 @@ import { chaveDaPeca, type TamanhoConferencia } from '@/lib/nf/agrupar'
 import { resolverMarca } from '@/lib/estoque/resolver-cadastro'
 import { listarMarcas, listarTipos, acharOuCriarTipo, type Marca, type TipoPeca } from '@/actions/catalogo'
 import { formatarReal } from '@/lib/moeda'
+import { ImpostoDaNota } from '@/components/ImpostoDaNota'
 import {
-  ALIQUOTA_INTERNA_PB,
   antecipacaoIcms,
   arredondarPreco,
   calcularPrecoVenda,
   custoComImposto,
+  impostoDaLinha,
+  percentual,
 } from '@/lib/estoque/preco'
 
 function formatarKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
-function percentual(texto: string): number {
-  const n = Number(texto.replace(',', '.'))
-  return Number.isFinite(n) && n > 0 ? n : 0
-}
-
-function comoPercentual(n: number): string {
-  return String(n).replace('.', ',')
-}
-
-/**
- * Percentual de antecipação do ICMS que vale para uma linha da conferência.
- *
- * Vem da própria nota quase sempre: a antecipação é a alíquota interna da
- * Paraíba menos o ICMS que o fornecedor já recolheu, e os dois números estão
- * no XML. O texto digitado na tela só entra nas linhas em que a nota não traz
- * o ICMS — e a tela mostra o campo justamente para essas.
- *
- * `null` significa "ainda não dá para saber", e é por isso que o retorno não
- * cai em zero: gravar custo sem imposto faria o relatório de lucro mentir sem
- * nada na tela indicando. Quem barra esse estado é `confirmar()`.
- */
-function impostoDaLinha(icmsPercentual: number | null, digitado: string): number | null {
-  const derivado = antecipacaoIcms(icmsPercentual)
-  if (derivado !== null) return derivado
-  return digitado.trim() === '' ? null : percentual(digitado)
 }
 
 //  Junta o que o SWR já sabe com o que o assistente acabou de criar nesta sessão do wizard, sem duplicar.
@@ -113,15 +88,6 @@ export default function PaginaNota() {
   const marcas = useMemo(() => mesclar(swrMarcas ?? [], marcasNovas), [swrMarcas, marcasNovas])
   const tipos = useMemo(() => mesclar(swrTipos ?? [], tiposNovos), [swrTipos, tiposNovos])
   const analise = fila[indice] ?? null
-
-  const impostosDerivados = useMemo(() => {
-    const vistos = new Set<number>()
-    for (const l of linhas) {
-      const p = antecipacaoIcms(l.icmsPercentual)
-      if (p !== null) vistos.add(p)
-    }
-    return [...vistos].sort((a, b) => a - b)
-  }, [linhas])
 
   const linhasSemIcms = useMemo(
     () => linhas.filter((l) => antecipacaoIcms(l.icmsPercentual) === null),
@@ -639,33 +605,7 @@ export default function PaginaNota() {
           <div className="text-xs text-txt3">
             Preço de venda de todas as linhas
           </div>
-          {impostosDerivados.length > 0 && (
-            <div className="text-xs text-txt3">
-              Imposto por fora{' '}
-              <strong>
-                {impostosDerivados.length === 1
-                  ? `${comoPercentual(impostosDerivados[0])}%`
-                  : `de ${comoPercentual(impostosDerivados[0])}% a ${comoPercentual(impostosDerivados[impostosDerivados.length - 1])}%`}
-              </strong>
-              , da própria nota: {ALIQUOTA_INTERNA_PB}% da Paraíba menos o ICMS que o fornecedor já
-              recolheu.
-            </div>
-          )}
-
-          {linhasSemIcms.length > 0 && (
-            <div className="aviso atencao">
-              <span className="icone">!</span>
-              <span>
-                <strong>
-                  {linhasSemIcms.length === linhas.length
-                    ? 'Esta nota não traz o ICMS'
-                    : `${linhasSemIcms.length} de ${linhas.length} linhas sem ICMS na nota`}
-                </strong>
-                Sem a alíquota que o fornecedor recolheu não dá para derivar a antecipação. Informe
-                abaixo o imposto por fora {linhasSemIcms.length === linhas.length ? 'desta nota' : 'dessas linhas'}.
-              </span>
-            </div>
-          )}
+          <ImpostoDaNota icms={linhas.map((l) => l.icmsPercentual)} />
 
           <div className={linhasSemIcms.length > 0 ? 'grid grid-cols-2 gap-2' : ''}>
             {linhasSemIcms.length > 0 && (

@@ -2,11 +2,12 @@
 
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { executarRpcComDados, TELAS_ESTOQUE } from './rpc'
-import { extrairNota } from '@/lib/nf'
+import { extrairNota, type ExtracaoNota } from '@/lib/nf'
 import { agruparLinhas, chaveDaPeca, type LinhaConferencia } from '@/lib/nf/agrupar'
 import type { TipoComAliases } from '@/lib/nf/interpretar'
 import type { CabecalhoNota } from '@/lib/nf/cabecalho'
-import { sugerirParecido, normalizar } from '@/lib/texto'
+import type { LinhaParaSimular } from '@/lib/estoque/preco'
+import { sugerirParecido, normalizar, capitalizar } from '@/lib/texto'
 
 /**
  * De onde saiu o nome da marca, do sinal mais forte para o mais fraco. A tela
@@ -37,6 +38,12 @@ function formatoAceito(arquivo: File): boolean {
   return TIPOS_ACEITOS.has(arquivo.type) || /\.(pdf|xml)$/i.test(arquivo.name)
 }
 
+function erroDoArquivo(arquivo: File): string | null {
+  if (!formatoAceito(arquivo)) return `"${arquivo.name}" não é um PDF nem um XML de nota.`
+  if (arquivo.size > TAMANHO_MAXIMO) return `"${arquivo.name}" passa de 10 MB.`
+  return null
+}
+
 /**
  * O upload aceita vários arquivos e devolve uma análise por arquivo. Elas são conferidas e
  * confirmadas uma de cada vez: cada nota tem sua própria chave de acesso e sua
@@ -53,10 +60,8 @@ export async function analisarNotas(
   }
 
   for (const arquivo of arquivos) {
-    if (!formatoAceito(arquivo)) {
-      return { erro: `"${arquivo.name}" não é um PDF nem um XML de nota.` }
-    }
-    if (arquivo.size > TAMANHO_MAXIMO) return { erro: `"${arquivo.name}" passa de 10 MB.` }
+    const erro = erroDoArquivo(arquivo)
+    if (erro) return { erro }
   }
 
   const resultados = await Promise.all(
@@ -73,33 +78,100 @@ export async function analisarNotas(
   return { analises }
 }
 
+type NotaAgrupada = { extracao: ExtracaoNota; tipos: TipoComAliases[]; linhas: LinhaConferencia[] }
+
+/**
+ * A leitura que a conferência da Entrada e a simulação de preços repartem: o
+ * mesmo agrupamento garante que a peça simulada é a que a Entrada vai lançar.
+ * `aoNaoLer` é a orientação que cada tela dá quando o arquivo não rende itens —
+ * lançar à mão só faz sentido na Entrada.
+ */
+async function lerNotaAgrupada(
+  supabase: Awaited<ReturnType<typeof criarClienteServidor>>,
+  bytes: Uint8Array,
+  aoNaoLer: string,
+): Promise<{ erro: string } | NotaAgrupada> {
+  // Antes da leitura de propósito: um PDF de layout desconhecido cai no Gemini,
+  // e sem sessão um estranho com o id da action queimaria a cota da API.
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { erro: 'Sessão expirada. Entre de novo para ler a nota.' }
+
+  let extracao: ExtracaoNota
+  try {
+    extracao = await extrairNota(bytes)
+  } catch (e) {
+    console.error('lerNotaAgrupada/extrairNota:', e)
+    return { erro: `Não foi possível ler o arquivo.${aoNaoLer}` }
+  }
+
+  if (extracao.itens.length === 0) return { erro: `Nenhum item encontrado nesta nota.${aoNaoLer}` }
+
+  const { data, error } = await supabase.from('tipos_peca').select('id, nome, aliases')
+  if (error) {
+    console.error('lerNotaAgrupada/tipos:', error.message)
+    return { erro: 'Não foi possível consultar o catálogo de tipos de peça. Tente de novo.' }
+  }
+
+  const tipos = data as TipoComAliases[]
+  return { extracao, tipos, linhas: agruparLinhas(extracao.itens, tipos) }
+}
+
+export type NotaParaSimular = { emitente: string | null; viaIa: boolean; linhas: LinhaParaSimular[] }
+
+/**
+ * Lê uma nota só para simular preços: não confere duplicata nem procura a
+ * marca, porque nada vai ser lançado e uma nota já lançada também pode ser
+ * simulada com outro markup.
+ */
+export async function lerNotaParaSimulacao(
+  formData: FormData,
+): Promise<{ nota?: NotaParaSimular; erro?: string }> {
+  const arquivo = formData.get('arquivo')
+  if (!(arquivo instanceof File)) return { erro: 'Anexe o PDF ou o XML da nota.' }
+
+  const erroArquivo = erroDoArquivo(arquivo)
+  if (erroArquivo) return { erro: erroArquivo }
+
+  const supabase = await criarClienteServidor()
+  const lida = await lerNotaAgrupada(supabase, new Uint8Array(await arquivo.arrayBuffer()), '')
+  if ('erro' in lida) return { erro: lida.erro }
+
+  // O mesmo texto que o estoque mostra depois da Entrada: tipo + modelo.
+  const nomeDoTipo = new Map(lida.tipos.map((t) => [t.id, t.nome]))
+  const { marcaSugerida, emitente } = lida.extracao.cabecalho
+
+  return {
+    nota: {
+      emitente: marcaSugerida ?? emitente,
+      viaIa: lida.extracao.viaIa,
+      linhas: lida.linhas.map((l) => ({
+        chave: l.chave,
+        nome: [(l.tipoId && nomeDoTipo.get(l.tipoId)) || capitalizar(l.termoTipo.toLowerCase()), l.modelo]
+          .filter(Boolean)
+          .join(' '),
+        quantidade: l.quantidade,
+        custo: l.custoUnitario,
+        icmsPercentual: l.icmsPercentual,
+      })),
+    },
+  }
+}
+
 async function analisarUm(
   bytes: Uint8Array,
 ): Promise<{ analise?: AnaliseNota; erro?: string }> {
   const supabase = await criarClienteServidor()
 
-  let extracao
-  try {
-    extracao = await extrairNota(bytes)
-  } catch (e) {
-    console.error('analisarUm/extrairNota:', e)
-    return { erro: 'Não foi possível ler o arquivo. Lance a mercadoria manualmente.' }
+  const lida = await lerNotaAgrupada(supabase, bytes, ' Lance a mercadoria manualmente.')
+  if ('erro' in lida) return { erro: lida.erro }
+  const { extracao } = lida
+
+  const marcasR = await supabase.from('marcas').select('id, nome, cnpj_emitente')
+  if (marcasR.error) {
+    console.error('analisarUm/marcas:', marcasR.error.message)
+    return { erro: 'Não foi possível consultar o catálogo de marcas. Tente de novo.' }
   }
 
-  if (extracao.itens.length === 0) {
-    return { erro: 'Nenhum item encontrado nesta nota. Lance a mercadoria manualmente.' }
-  }
-
-  const [tiposR, marcasR] = await Promise.all([
-    supabase.from('tipos_peca').select('id, nome, aliases'),
-    supabase.from('marcas').select('id, nome, cnpj_emitente'),
-  ])
-  if (tiposR.error || marcasR.error) {
-    console.error('analisarUm/catalogo:', tiposR.error?.message ?? marcasR.error?.message)
-    return { erro: 'Não foi possível consultar o catálogo de marcas e tipos. Tente de novo.' }
-  }
-
-  const tipos = tiposR.data as TipoComAliases[]
   const listaMarcas = marcasR.data
 
   const porCnpj = extracao.cabecalho.cnpj
@@ -125,7 +197,7 @@ async function analisarUm(
   // Guarda contra duplicata, por peça: uma importação anterior (parcial ou
   // completa) desta mesma nota já carimbou em movimentos_estoque o carimbo de
   // cada peça que lançou. Reabrir o mesmo arquivo filtra essas fora e sobra só o que ainda não foi.
-  let linhas = agruparLinhas(extracao.itens, tipos)
+  let linhas = lida.linhas
   let jaImportada = false
   let linhasJaLancadas = 0
 

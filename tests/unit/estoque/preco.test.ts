@@ -8,6 +8,9 @@ import {
   estimarCustoPorPreco,
   IMPOSTO_ESTIMATIVA,
   MARGEM_ESTIMATIVA,
+  impostoDaLinha,
+  simularNota,
+  type LinhaParaSimular,
 } from '@/lib/estoque/preco'
 
 describe('arredondarPreco', () => {
@@ -198,5 +201,142 @@ describe('estimarCustoPorPreco', () => {
 
   it('rejeita imposto negativo', () => {
     expect(() => estimarCustoPorPreco(160, 125, -1)).toThrow()
+  })
+})
+
+describe('impostoDaLinha', () => {
+  it('a nota manda: o imposto digitado não sobrepõe o ICMS que ela traz', () => {
+    expect(impostoDaLinha(12, '10')).toBe(8)
+  })
+
+  it('sem ICMS na nota e nada digitado, o imposto é desconhecido, não zero', () => {
+    expect(impostoDaLinha(null, '')).toBeNull()
+  })
+})
+
+describe('simularNota', () => {
+  const linha = (
+    chave: string,
+    custo: number,
+    quantidade: number,
+    icmsPercentual: number | null = 12,
+  ): LinhaParaSimular => ({ chave, nome: `Peça ${chave}`, custo, quantidade, icmsPercentual })
+
+  const NOTA = [linha('a', 43.05, 4), linha('b', 51.45, 8), linha('c', 49.55, 3)]
+
+  it('devolve por peça o custo com imposto, o preço de etiqueta e o lucro', () => {
+    const { linhas, impostos } = simularNota(NOTA, '130', '')
+
+    expect(linhas.map((l) => [l.comImposto, l.preco, l.lucro])).toEqual([
+      [46.49, 110, 63.51],
+      [55.57, 130, 74.43],
+      [53.51, 125, 71.49],
+    ])
+    expect(impostos).toEqual([8])
+  })
+
+  it('soma a nota inteira multiplicando cada valor pela quantidade', () => {
+    expect(simularNota(NOTA, '130', '').total).toEqual({
+      quantidade: 15, nota: 732.45, comImposto: 791.05, preco: 1855, lucro: 1063.95,
+    })
+  })
+
+  it('o lucro da nota inteira não carrega resto de ponto flutuante', () => {
+    const total = simularNota([linha('a', 42.73, 1), linha('b', 39.81, 5)], '130', '').total
+
+    expect(total.lucro).toBe(348.9)
+  })
+
+  it('linha sem ICMS fica sem preço até o imposto ser digitado, sem virar 0%', () => {
+    const semIcms = linha('x', 40, 2, null)
+
+    const antes = simularNota([...NOTA, semIcms], '130', '')
+    expect(antes.linhas[3]).toMatchObject({ imposto: null, comImposto: null, preco: null, lucro: null })
+    expect(antes.linhas.slice(0, 3).map((l) => l.preco)).toEqual([110, 130, 125])
+    expect(antes.total).toEqual({
+      quantidade: 17, nota: 812.45, comImposto: null, preco: null, lucro: null,
+    })
+    expect(antes.impostos).toEqual([8])
+
+    const depois = simularNota([...NOTA, semIcms], '130', '10')
+    expect(depois.linhas[3]).toMatchObject({ imposto: 10, comImposto: 44, preco: 105, lucro: 61 })
+    expect(depois.total).toEqual({
+      quantidade: 17, nota: 812.45, comImposto: 879.05, preco: 2065, lucro: 1185.95,
+    })
+    expect(depois.impostos).toEqual([8, 10])
+  })
+
+  it('markup vazio não calcula preço, mas markup zero calcula', () => {
+    const vazio = simularNota([NOTA[0]], '', '')
+    expect(vazio.linhas[0]).toMatchObject({ comImposto: 46.49, preco: null, lucro: null })
+
+    const zero = simularNota([NOTA[0]], '0', '')
+    expect(zero.linhas[0]).toMatchObject({ comImposto: 46.49, preco: 50, lucro: 3.51 })
+  })
+
+  it('aceita o markup digitado com vírgula, com a parte decimal', () => {
+    // 160 dá 120 e 160,5 dá 125: um parse que cortasse o decimal ficaria em 120.
+    expect(simularNota([NOTA[0]], '160,5', '').linhas[0].preco).toBe(125)
+  })
+
+  it('lista cada percentual de imposto uma vez, em ordem crescente', () => {
+    const mista = [linha('a', 43.05, 1, 7), linha('b', 51.45, 1, 12), linha('c', 49.55, 1, 7)]
+
+    expect(simularNota(mista, '130', '').impostos).toEqual([8, 13])
+  })
+
+  describe('lucroPercentual', () => {
+    it('o médio pesa cada peça pela quantidade e o intervalo vai da menor à maior peça', () => {
+      // Por peça: 136,6%, 133,9% e 133,6%. A média simples dá 135; pesada pelas
+      // quantidades (4, 8 e 3), 1.063,95 sobre 791,05, dá 134.
+      expect(simularNota(NOTA, '130', '').lucroPercentual?.sobreCusto).toEqual({
+        medio: 134, minimo: 134, maximo: 137,
+      })
+    })
+
+    it('mostra o mesmo lucro sobre o custo com imposto e sobre o preço de etiqueta', () => {
+      // 63,51 de lucro: sobre 46,49 de custo é 137%; sobre os 110 da etiqueta, 58%.
+      expect(simularNota([NOTA[0]], '130', '').lucroPercentual).toEqual({
+        sobreCusto: { medio: 137, minimo: 137, maximo: 137 },
+        sobrePreco: { medio: 58, minimo: 58, maximo: 58 },
+      })
+    })
+
+    it('sobre o preço, o médio e o intervalo saem de cada peça e da nota inteira', () => {
+      // Por peça: 63,51/110 = 57,7%, 74,43/130 = 57,3% e 71,49/125 = 57,2%.
+      // Nota inteira: 1.063,95 sobre 1.855 = 57,4%.
+      expect(simularNota(NOTA, '130', '').lucroPercentual?.sobrePreco).toEqual({
+        medio: 57, minimo: 57, maximo: 58,
+      })
+    })
+
+    it('sem markup digitado não há percentual', () => {
+      expect(simularNota(NOTA, '', '').lucroPercentual).toBeNull()
+    })
+
+    it('com uma linha sem custo real, não há percentual de nota incompleta', () => {
+      expect(simularNota([...NOTA, linha('x', 40, 2, null)], '130', '').lucroPercentual).toBeNull()
+    })
+
+    it('peça de custo zero entra no total mas não vira infinito no intervalo', () => {
+      const brinde = linha('x', 0, 1)
+
+      expect(simularNota([NOTA[0], brinde], '130', '').lucroPercentual).toEqual({
+        sobreCusto: { medio: 137, minimo: 137, maximo: 137 },
+        sobrePreco: { medio: 58, minimo: 58, maximo: 58 },
+      })
+    })
+
+    it('nota só de peças com custo zero não tem percentual', () => {
+      expect(simularNota([linha('x', 0, 2)], '130', '').lucroPercentual).toBeNull()
+    })
+
+    it('centavos descartados podem zerar o preço e não há percentual sobre ele', () => {
+      // Custo de 0,50 com markup 0: o preço descarta os centavos e fica em 0.
+      const centavos = simularNota([linha('x', 0.5, 1)], '0', '')
+
+      expect(centavos.linhas[0].preco).toBe(0)
+      expect(centavos.lucroPercentual).toBeNull()
+    })
   })
 })

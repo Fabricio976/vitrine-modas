@@ -129,3 +129,151 @@ export function estimarCustoPorPreco(
   const divisor = (1 + impostoPercentual / 100) * (1 + margemPercentual / 100)
   return Math.round((preco / divisor) * 1000) / 1000
 }
+
+export function percentual(texto: string): number {
+  const n = Number(texto.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/**
+ * Percentual de antecipação do ICMS que vale para uma linha de nota.
+ *
+ * Vem da própria nota quase sempre: a antecipação é a alíquota interna da
+ * Paraíba menos o ICMS que o fornecedor já recolheu, e os dois números estão
+ * no XML. O texto digitado na tela só entra nas linhas em que a nota não traz
+ * o ICMS — e a tela mostra o campo justamente para essas.
+ *
+ * `null` significa "ainda não dá para saber", e é por isso que o retorno não
+ * cai em zero: gravar custo sem imposto faria o relatório de lucro mentir sem
+ * nada na tela indicando. Quem barra esse estado é `confirmar()`.
+ */
+export function impostoDaLinha(icmsPercentual: number | null, digitado: string): number | null {
+  const derivado = antecipacaoIcms(icmsPercentual)
+  if (derivado !== null) return derivado
+  return digitado.trim() === '' ? null : percentual(digitado)
+}
+
+export type LinhaParaSimular = {
+  chave: string
+  nome: string
+  quantidade: number
+  custo: number
+  icmsPercentual: number | null
+}
+
+export type LinhaSimulada = LinhaParaSimular & {
+  imposto: number | null
+  comImposto: number | null
+  preco: number | null
+  lucro: number | null
+}
+
+export type Simulacao = {
+  linhas: LinhaSimulada[]
+  impostos: number[]
+  total: {
+    quantidade: number
+    nota: number
+    comImposto: number | null
+    preco: number | null
+    lucro: number | null
+  }
+  lucroPercentual: { sobreCusto: PercentualDeLucro; sobrePreco: PercentualDeLucro } | null
+}
+
+export type PercentualDeLucro = { medio: number; minimo: number; maximo: number }
+
+// Milésimos porque custo_medio guarda três casas e um custo sem imposto (ICMS
+// 20% na nota) chega assim; em centavos a soma perderia meio centavo por peça.
+const emMilesimos = (v: number) => Math.round(v * 1000)
+
+function somarPorQuantidade(
+  linhas: LinhaSimulada[],
+  valorDe: (l: LinhaSimulada) => number | null,
+): number | null {
+  let soma = 0
+  for (const l of linhas) {
+    const valor = valorDe(l)
+    if (valor === null) return null
+    soma += emMilesimos(valor) * l.quantidade
+  }
+  return soma / 1000
+}
+
+/**
+ * Preço de etiqueta e lucro de cada peça de uma nota, pela mesma conta da
+ * Entrada por nota (`custoComImposto` e depois `calcularPrecoVenda`).
+ *
+ * O que não dá para calcular fica `null` em vez de zero: linha sem ICMS e sem
+ * imposto digitado não tem custo real, e um total que ignorasse essa linha
+ * pareceria completo. Markup vazio é diferente de markup 0, que é um preço
+ * válido (o custo com imposto arredondado).
+ */
+export function simularNota(
+  linhas: LinhaParaSimular[],
+  textoMarkup: string,
+  textoImposto: string,
+): Simulacao {
+  const temMarkup = textoMarkup.trim() !== ''
+  const markup = percentual(textoMarkup)
+
+  const simuladas = linhas.map((l): LinhaSimulada => {
+    const imposto = impostoDaLinha(l.icmsPercentual, textoImposto)
+    if (imposto === null) return { ...l, imposto, comImposto: null, preco: null, lucro: null }
+
+    const comImposto = custoComImposto(l.custo, imposto)
+    if (!temMarkup) return { ...l, imposto, comImposto, preco: null, lucro: null }
+
+    const preco = calcularPrecoVenda(comImposto, markup)
+    const lucro = (emMilesimos(preco) - emMilesimos(comImposto)) / 1000
+    return { ...l, imposto, comImposto, preco, lucro }
+  })
+
+  const impostos = [...new Set(simuladas.flatMap((l) => (l.imposto === null ? [] : [l.imposto])))]
+    .sort((a, b) => a - b)
+
+  const total = {
+    quantidade: simuladas.reduce((s, l) => s + l.quantidade, 0),
+    nota: simuladas.reduce((s, l) => s + emMilesimos(l.custo) * l.quantidade, 0) / 1000,
+    comImposto: somarPorQuantidade(simuladas, (l) => l.comImposto),
+    preco: somarPorQuantidade(simuladas, (l) => l.preco),
+    lucro: somarPorQuantidade(simuladas, (l) => l.lucro),
+  }
+
+  return { linhas: simuladas, impostos, total, lucroPercentual: lucroPercentual(simuladas, total) }
+}
+
+/**
+ * O mesmo lucro dividido por duas bases: o custo com imposto (a base do markup
+ * digitado) e o preço de etiqueta (a margem). O preço arredondado para múltiplo
+ * de 5 faz cada peça render um pouco mais ou menos que o markup, daí o
+ * intervalo. Peça de base zero (custo zero, ou preço zero) fica fora do
+ * intervalo porque dividiria por zero, e só entra no médio, pelo total.
+ */
+function lucroPercentual(
+  linhas: LinhaSimulada[],
+  total: Simulacao['total'],
+): Simulacao['lucroPercentual'] {
+  const { lucro, comImposto, preco } = total
+  if (lucro === null || !comImposto || !preco) return null
+
+  const sobre = (
+    totalDaBase: number,
+    baseDe: (l: LinhaSimulada) => number | null,
+  ): PercentualDeLucro => {
+    const porPeca = linhas.flatMap((l) => {
+      const base = baseDe(l)
+      return l.lucro === null || !base ? [] : [Math.round((l.lucro / base) * 100)]
+    })
+    return {
+      medio: Math.round((lucro / totalDaBase) * 100),
+      minimo: Math.min(...porPeca),
+      maximo: Math.max(...porPeca),
+    }
+  }
+
+  return {
+    sobreCusto: sobre(comImposto, (l) => l.comImposto),
+    sobrePreco: sobre(preco, (l) => l.preco),
+  }
+}
