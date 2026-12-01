@@ -258,7 +258,9 @@ export default function PaginaDia() {
         <EstadoDados erro={erroCarregamento} carregando={carregando}>
         {grupos.length === 0 ? (
           <div className="miolo-vazio">
-            <div className="destaque">Nenhuma venda hoje</div>
+            <div className="destaque">
+              {isMesAtual ? 'Nenhuma venda hoje' : 'Nenhuma venda neste mês'}
+            </div>
           </div>
         ) : (
           <div className="cartao lista">
